@@ -7,8 +7,9 @@ pointer's bank) in, carry and A (and X) out, Y not kept, D, the data bank and th
 ## Group $00: the system
 
 The versions, a program's end, the date and time, the system's status, its notices, the ways out to the ROM (its
-monitor and its cold boot), and (OODOS 2.10) the cards fitted. Interface version 6 (4 before OODOS 2.3.1: no
-`OSV_PATCH`; 5 before OODOS 2.10: no [`OS_CARDS`](#os-0008)).
+monitor and its cold boot), and (OODOS 2.10) the cards fitted. Interface version 7 (4 before OODOS 2.3.1: no
+`OSV_PATCH`; 5 before OODOS 2.10: no [`OS_CARDS`](#os-0008); 6 before OODOS 2.14: no `STB_CPUS` in
+[`OS_STATUS`](#os-0004)'s block).
 
 <a id="os-0000"></a>
 ### $0000 OS_VERSION: OODOS's version, and each group's
@@ -36,7 +37,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`, and (OODOS 2.14) `OS_IFACE_AP` for `$15`; 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), (OODOS 2.9) `OS_IFACE_FNT` for `$05`, (OODOS 2.14) `OS_IFACE_DBG` for `$06`, 0 for `$07`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`, and (OODOS 2.14) `OS_IFACE_AP` for `$15`; 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -412,14 +413,18 @@ OODOS 2.10 (group `$00`'s interface 6)
 
 **Terminals** (from OODOS 2.13): the console is a program's terminal, the one it was started on (its parent's).
 Terminal 0 is the main screen, when the video card's text layer is up, with the USB keyboard; COM1 is a terminal of
-its own, with the keys and the text of whatever terminal is on the other end. Each has its own shell, which OODOS
-starts for it and starts again if it ends, its own foreground program, its own input queue and its own output: a
+its own, with the keys and the text of whatever terminal is on the other end. The main screen has four terminals
+(from OODOS 2.13), shown one at a time and switched by Ctrl+Alt+F1 to F4 on the USB keyboard, whose keys go to the
+one shown: terminal 0 is always open, and the other three open when first shown and close when their shell ends.
+Each has its own shell, which OODOS
+starts for it and (terminal 0's and COM1's) starts again if it ends, its own foreground program, its own input queue and its own output: a
 program's output goes to its terminal alone, and it reads its terminal's keys alone. The kernel's own messages (the
-boot's lines, a fault's report) go to both. To OODOS 2.12 the console was COM1 and the screen together: output went
+boot's lines, a fault's report) go to COM1 and to the main screen's terminal shown at the time. To OODOS 2.12 the console was COM1 and the screen together: output went
 to both and the keys of both came into one queue. A program that needs the screen itself (the display:
 [`VID_OPEN`](#os-1001), the input device: [`IN_OPEN`](#os-1200)) is refused on COM1's terminal with `E_UNSUPP`, and
 says so. From OODOS 2.14 a full-screen program runs there too: [`CON_CELLS`](#os-010b) sends its cells to the terminal
-at the other end as escape codes, and [`CON_SIZE`](#os-0109) asks that terminal its size. Interface version 10 (9
+at the other end as escape codes, and [`CON_SIZE`](#os-0109) asks that terminal its size. Interface version 11 (10
+before OODOS 2.14's sixel images: no `CSF_SIXEL`; 9
 before OODOS 2.14: `CON_CELLS` refused on COM1, and no `CSB_FLAGS`; 8 before OODOS 2.13's terminals: COM1 an echo
 of the screen, and no answers to the escape codes; 1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
 [`CON_FG`](#os-0105); 3 before OODOS 2.8: no [`CON_CLEAR`](#os-0106) or [`CON_MODE`](#os-0107); 4 before OODOS
@@ -447,11 +452,13 @@ program by [`IN_CONFIG`](#os-1206), turned it off); Ctrl
 with a letter gives `$01-$1A`; the arrows give the Apple's codes, up `$0B`, down `$0A`, right `$15`, left `$08`, and
 Home, End, Insert and the page keys nothing, unless the program asks for them as a terminal sends them, by
 [`CON_MODE`](#os-0107)). Neither source's control characters are acted on by OODOS while a program
-runs: ^C, ^T and ^R are keys like any other (the shell reads ^C and ^T at its prompt itself). **Pause/Break** is never a key: it is Break
+runs: ^C, ^T and ^R are keys like any other (the shell reads ^C and ^T at its prompt itself). Ctrl+Alt+F1 to F4
+(from OODOS 2.13) switch the main screen's terminal and reach no program, as a character or as an event, unless a
+program holds the display ([`VID_OPEN`](#os-1001)). **Pause/Break** is never a key: it is Break
 ([chapter 2](02-programs.md#how-a-program-ends)). The queue holds 128 keys in this build (a program doesn't rely on
 the number); a key from the USB keyboard that finds it full is lost (and counted: [`OS_STATUS`](#os-0004) says how
 many, as ^T at the shell's prompt shows), while COM1's wait in its UART until there is room. Each terminal has its
-own queue (from OODOS 2.13). Break, the USB keyboard's, throws away the keys in the main screen's queue ([chapter 2](02-programs.md#how-a-program-ends)).
+own queue (from OODOS 2.13). Break, the USB keyboard's, throws away the keys in the queue of the main screen's terminal shown; (from OODOS 2.14) a break on COM1's line that ends a program throws away COM1's keys typed ahead ([chapter 2](02-programs.md#how-a-program-ends)).
 
 **Control characters:** a program on COM1's terminal has every byte sent as it is, and its terminal acts on them;
 BEL there rings that terminal's bell, not the card's. On the screen, CR moves to the line's start, LF down a line
@@ -485,7 +492,7 @@ as 1.
 | `ESC [` *n* `;` ... `m` | the colours, below |
 | `ESC 7`, `ESC 8` | keep the cursor's place and the colours; put them back (the top left and the default colours if none were kept) |
 | `ESC [ ? 25 h`, `l` | show the cursor; hide it |
-| `ESC c` | reset: the default colours, the cursor shown, and the screen cleared with the cursor at the top left |
+| `ESC c` | reset: the default colours, the cursor shown, and the screen cleared with the cursor at the top left; (2.12) the first screen back, the whole screen scrolling again, the cursor's default shape, and what `ESC 7` kept forgotten |
 | `ESC [` *top* `;` *bottom* `r` | (2.12) the scrolling region: rows *top* to *bottom* (the whole screen if left out, or if *bottom* isn't below *top*); the cursor to the top left. LF at the region's foot scrolls the region alone |
 | `ESC D`, `ESC M` | (2.12) the cursor down a row, the region scrolling up at its foot (as LF); up a row, the region scrolling down at its top |
 | `ESC [` *n* `L`, `M` | (2.12) *n* blank rows put in at the cursor's row, those below moved down; *n* rows taken out there, those below moved up; within the region, and only when the cursor is in it; the cursor to its row's start |
@@ -499,7 +506,8 @@ as 1.
 | `ESC P` *p1* `;` *p2* `q` ... `ESC \` | (2.14) a sixel image, [below](#sixel-images) |
 | `ESC [ 18 t` | (2.13) the answer `ESC [ 8 ;` *rows* `;` *cols* `t`: the screen's size |
 
-**The answers** (from OODOS 2.13): the screen puts an answer among its terminal's keys whole, as a terminal sends it
+**The answers** (from OODOS 2.13): the screen puts an answer among its terminal's keys whole (or, with no room in
+the queue for all of it, not at all, counted as one key lost), as a terminal sends it
 back, for the foreground program to read with [`CON_IN`](#os-0101), after any keys typed before it. A program that
 asks reads keys until the answer's last byte, and keeps the keys it read before it: the shell does so at each prompt,
 with `ESC [ 6 n`, to start the prompt on a line of its own. A program on COM1's terminal is answered by the terminal
@@ -521,7 +529,9 @@ start of the row below the image. Its colours are taken as 4 bits each of red, g
 0-100) is taken to the same 4 bits as the red, green and blue it names. *p2* 1 leaves the pixels the image doesn't set showing the text below; otherwise they are
 the background colour. The image scrolls with the text, rows put in or taken out (`ESC [ L`, `M`) move it, and text
 written over a cell, or a cell erased, clears the image there. Clearing the screen (`ESC [ 2 J`, `ESC c`, [`CON_CLEAR`](#os-0106))
-removes it, and so does a change of font or screen mode. Each terminal keeps its own image while another is shown;
+removes it, and so does a change of font or screen mode; (from OODOS 2.14.1) so do leaving the second screen
+(`ESC [ ? 1049 l`) and the display given back after a program held it ([`VID_CLOSE`](#os-1002)). One image is drawn
+at a time: a sixel string another program begins while one is still open is read and dropped. Each terminal keeps its own image while another is shown;
 the second screen shows none, and a sixel string written there, or while a program holds the display, is read and
 dropped. The card memory for a terminal's images (an RGB444 surface the screen's size) is taken at its first image
 and given back when its screen is cleared. On COM1's terminal the string is sent to the terminal there when that
@@ -2202,7 +2212,7 @@ OODOS 2.3 a program can also **start another beside it** ([`PROC_START`](#os-040
 is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 5 (1 before OODOS
 2.3: `PROC_RUN` to `PROC_CWD`; 2 before OODOS 2.4: no `PRF_PARK` or `PLF_PARKED`; 3 before OODOS 2.14: no
 `PROC_PATH` or environment; 4 before OODOS 2.17: no threads); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START`,
-`PROC_CWD` and the calls from `PROC_PATH` to `PROC_ENVLIST` return `E_NOFUNC`.
+`PROC_CWD`, `PROC_STDIO`, `PROC_OUTBUF` and the calls from `PROC_PATH` to `PROC_ENVLIST` return `E_NOFUNC`.
 
 **Threads** (OODOS 2.17, [`TH_START`](#os-0413) to [`TH_WAKE`](#os-0418); [chapter 2](02-programs.md#threads) is the guide): a program can run up to 8 threads of
 control, its main one counted (`TH_MAX`), side by side on either CPU. They share everything the program has: its
@@ -2622,7 +2632,8 @@ the console on to the program it runs.
 
 #### Errors
 
-`E_BUSY`: the caller isn't the foreground (only the foreground gives the console). `E_NOTFOUND`: no such process
+`E_BUSY`: the caller isn't the foreground (only the foreground gives the console), or (OODOS 2.13) the process named
+is on another terminal than the caller's. `E_NOTFOUND`: no such process
 running. `E_BADARG`: ID 1 (OODOS's own).
 
 #### Side effects
@@ -3030,7 +3041,7 @@ exit code.
 
 #### Errors
 
-`E_BADARG`: the block's length, a flag bit not listed, a size out of range, an entry in bank 0 or 1; `E_FULL`: the program has 8 threads (the main one and ended ones not yet joined counted), or the process
+`E_BADARG`: the block's length, a flag bit not listed, a size out of range, an entry in bank 0 or 1; `E_FULL`: the program has 8 threads (the main one and ended ones not yet joined counted; (OODOS 2.18) a [`SND_FLOAD`](#os-1106) load begun with `SLF_NOWAIT` counts as one while it moves), or the process
 table is full (its last place is kept for COM1's shell); `E_NOMEM`: bank 0's pool can't give its stacks; `E_BREAK`:
 the program is being ended. The thread calls never return `E_NOFUNC`: without `OOFS.BIN` no program is loaded to make
 them, and `OS_VERSION` gives group `$04`'s version as 0.
@@ -3139,7 +3150,7 @@ X `$0416`.
 #### Exit
 
 Carry clear. A the caller's thread ID (the main thread's is the program's ID), X the program's threads, the main one
-counted. Detached threads that have ended are collected first.
+counted ((OODOS 2.18) and a [`SND_FLOAD`](#os-1106) load begun with `SLF_NOWAIT`, while it moves). Detached threads that have ended are collected first.
 
 #### Errors
 
@@ -3450,7 +3461,8 @@ Carry clear. A the console's font as it was before the call. (OODOS 2.12) If the
 #### Errors
 
 `E_NODEV` (no video card); `E_NOTFOUND` (not a font the caller has open); `E_BADARG` (a font not 8 wide: a narrower
-one would leave gaps between the letters).
+one would leave gaps between the letters); (OODOS 2.12) `E_NOMEM` (the card hadn't the memory for the terminal's new
+size: nothing changed).
 
 #### Side effects
 
@@ -3725,7 +3737,7 @@ assumes a size. From OODOS 2.14 a program moves a **rectangle** of a surface to 
 ([`VID_WRITE`](#os-1010), [`VID_READ`](#os-1011)). Interface version 6 (5 before OODOS 2.14's `VID_WRITE` and
 `VID_READ`; 4 before 2.14's `VSF_BANK`; 3 before OODOS 2.12: no screen modes; 2 before OODOS 2.9: no fonts; 1 before
 S12e: no `VID_FLOAD`),
-whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
+whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` and (OODOS 2.12) [`VID_MODE`](#os-100e) return `E_NODEV`, and every other call
 but `VID_INFO` `E_NOTFOUND`, since no one holds the display. The card's own refusals come
 back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range or format `E_BADARG`; a handle
 `E_NOTFOUND`; card memory `E_NOMEM`; busy `E_BUSY`; the aperture full `E_APERTURE`; no answer in time, or anything
@@ -4106,7 +4118,7 @@ Carry clear, A 0. Everything is checked before anything is written, so a refused
 
 #### Errors
 
-`E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (the block's length, the layer, a value out of its range); `E_NOTFOUND` (MAP or TILE not 0
+`E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (the block's length, the layer, a value out of its range; (OODOS 2.9) TILE a font on a layer whose type isn't `VLT_TEXT80` or `VLT_TEXT40`); `E_NOTFOUND` (MAP or TILE not 0
 and not a surface of the caller's; TILE not a font it has open either).
 
 #### Side effects
@@ -4490,7 +4502,8 @@ volumes, the mix and the EQ back as its start left them, and frees the holder's 
 the [`SND_CMD`](#os-1105) commands that only read the card's state, are open to any program; every other call needs
 the card held by the caller, and returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
 ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). An **object** (a load, a stream) is named by
-its handle, `$0100`-`$011F`, which OODOS chooses, and is the program's that made it. Interface version 2,
+its handle, `$0100`-`$01FF` (`$0100`-`$011F` before OODOS 2.13), which OODOS chooses, and is the program's that made it. Interface version 4
+(2 before OODOS 2.13: 32 objects, not 256; 3 before OODOS 2.18: no `SLF_NOWAIT` or `SEV_LOADED`),
 whether or not the card is there: with no sound card (OODOS didn't start one at boot), `SND_OPEN` and the commands that read the
 card's state return `E_NODEV`, and every other call but `SND_INFO` `E_NOTFOUND`, since no one holds the card. The
 card's own refusals come back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range, state, kind
@@ -4824,7 +4837,10 @@ OODOS 2.0; `SLF_NOWAIT` 2.18
 ## Group $12: input
 
 The USB card's keyboard, mouse and gamepads and the game port, as events in a queue of the program's own, apart from
-the console's keys ([chapter 7](07-devices.md#input)). One owner at a time; the device is put back at its close or
+the console's keys ([chapter 7](07-devices.md#input)). One owner at a time (from OODOS 2.13, one on each of the main
+screen's four terminals: each has its own owner, kinds, queue and count of events lost, a call acts on the caller's
+terminal's, the card serves the owner on the terminal shown, and [`IN_OPEN`](#os-1200) and [`IN_CONFIG`](#os-1206)
+from a terminal that isn't shown wait until it is); the device is put back at its close or
 the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 4 (2:
 `INK_SOUND`; 3, OODOS 2.1: Caps Lock in [`IN_CONFIG`](#os-1206); 4, OODOS 2.7: [`IN_WAIT`](#os-1207)). The
 queue also carries the sound card's events, for an
@@ -4843,7 +4859,7 @@ Carry clear, A 0. The caller owns the device: its queue empty, the kinds asked f
 
 #### Errors
 
-`E_UNSUPP` (OODOS 2.13): the caller is on COM1's terminal; the input device is the main screen's. `E_BADARG`: a bit outside `INK_ALL` and `INO_TAKE`. `E_NODEV`: no USB card of a revision OODOS drives: 2 (`$B2`) or, from OODOS 2.1, any later one (`$B3` to `$BF`; OODOS 2.0 drives `$B2` alone). `E_BUSY`: a program has it open, the caller included.
+`E_UNSUPP` (OODOS 2.13): the caller is on COM1's terminal; the input device is the main screen's. `E_BADARG`: a bit outside `INK_ALL` and `INO_TAKE`. `E_NODEV`: no USB card of a revision OODOS drives: 2 (`$B2`) or, from OODOS 2.1, any later one (`$B3` to `$BF`; OODOS 2.0 drives `$B2` alone). `E_BUSY`: a program has it open, the caller included (from OODOS 2.13, a program on the caller's terminal).
 
 #### Side effects
 
@@ -5019,7 +5035,8 @@ Carry clear, A 0. The block filled with as much as its room holds (at most `ISB_
 
 #### Side effects
 
-None. Any program may ask, whether or not it, or anyone, has the device open.
+None. Any program may ask, whether or not it, or anyone, has the device open. (OODOS 2.13) The owner, the kinds, the
+events waiting and lost and `ISF_TAKEN` are those of the caller's terminal; from COM1's terminal they are 0.
 
 #### C
 
@@ -5370,7 +5387,7 @@ Carry clear, A 0. The port is the caller's, at 9,600 baud, 8 data bits, no parit
 
 #### Errors
 
-`E_BUSY`: `SIO_COM1` (the console's), or COM2 a program has, the caller included. `E_BADARG`: any other number. `E_NODEV`: no serial card.
+`E_BUSY`: `SIO_COM1` (the console's), or COM2 a program has, the caller included, or (OODOS 2.14) the debug channel holds ([`DBG_CONFIG`](#os-0602)'s `DBG_COM2`). `E_BADARG`: any other number. `E_NODEV`: no serial card.
 
 #### Side effects
 
@@ -5401,7 +5418,7 @@ Carry clear, A 0.
 
 #### Errors
 
-`E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+`E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has or (OODOS 2.14) the debug channel holds; `E_NOTFOUND`: COM2, which no program has open.
 
 #### Side effects
 
@@ -5442,7 +5459,7 @@ Carry clear, A 0. The port set so.
 
 #### Errors
 
-`E_BADARG`: the block's length, or any field out of range: nothing is set. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+`E_BADARG`: the block's length, or any field out of range: nothing is set. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has or (OODOS 2.14) the debug channel holds; `E_NOTFOUND`: COM2, which no program has open.
 
 #### Side effects
 
@@ -5482,7 +5499,7 @@ Carry clear. Up to `SRB_COUNT` bytes in the buffer, the oldest first; A and `SRB
 
 #### Errors
 
-`E_BADARG`: the block's length, or a flag other than `SRF_WAIT`. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+`E_BADARG`: the block's length, or a flag other than `SRF_WAIT`. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has or (OODOS 2.14) the debug channel holds; `E_NOTFOUND`: COM2, which no program has open.
 
 #### Side effects
 
@@ -5522,7 +5539,7 @@ Carry clear. A and `SRB_DONE` the bytes written: all of them. They are queued fo
 
 #### Errors
 
-`E_BADARG`: the block's length, or flags not 0. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+`E_BADARG`: the block's length, or flags not 0. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has or (OODOS 2.14) the debug channel holds; `E_NOTFOUND`: COM2, which no program has open.
 
 #### Side effects
 
@@ -5563,7 +5580,7 @@ Carry clear, A 0. The block filled with as much as its room holds (at most `SSB_
 
 #### Errors
 
-`E_BADARG`: a room under 4. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+`E_BADARG`: a room under 4. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has or (OODOS 2.14) the debug channel holds; `E_NOTFOUND`: COM2, which no program has open.
 
 #### Side effects
 
@@ -5695,7 +5712,9 @@ Carry clear, A 0.
 #### Side effects
 
 The scalar unit reset, R0-R7, `OPBUF` and `TEXT` zeroed, `CONTROL` `$02` (RUN alone): nothing the program left
-reaches the next. OODOS does the same when the holder ends, however it ends.
+reaches the next. (OODOS 2.18) Before that a transfer's DMA is stopped, the card's rings are emptied and a direct run
+stopped, every direct-mode program is freed with the vector registers cleared, every handle is freed, the overlay bank
+is emptied, and no batch is kept for a poll. OODOS does the same when the holder ends, however it ends.
 
 #### C
 
