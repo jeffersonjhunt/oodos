@@ -510,7 +510,7 @@ its word or its first letter, in either case, and `WARN` for `WARNING`. Lines at
 the rest not: at the start, `INFO`, to COM1. `DEBUG COM1` sends them to COM1, `DEBUG COM2` to COM2 (at 115,200 baud,
 8 bits, no parity, 1 stop bit), and `DEBUG FILE name` adds them to the end of the file (made if it isn't there; a
 name with no volume is in the current folder; its whole path, from the volume, 255 characters at most). With a level, that level too; without one, the level stays. `DEBUG
-level` changes the level alone; `DEBUG OFF` sends nothing.
+level` changes the level alone (after `DEBUG OFF` it also sends the lines again, to COM1); `DEBUG OFF` sends nothing.
 
 On COM1 and COM2 a line is its level's letter, a space and the text, coloured by its level (errors red, warnings
 yellow, debug lines cyan, trace lines dim), on a line of its own. Before it is a short code that a terminal doesn't
@@ -1559,10 +1559,12 @@ OODOS 2.0; `-v`, and its lines as they are now, from OODOS 2.9 (OOShell 12); `CP
 SYSTEM:/> STATUS
 Status:    up 1 day, 13:14
 Programs:  1 running
+CPUs:      2 running
 Memory:    14849 KB free; bank 0's pool 57088 bytes free
 SYSTEM:/> STATUS -v
 Status:    up 1 day, 13:14:07
 Programs:  1 running
+CPUs:      2 running
 Memory:    14849 KB free; bank 0's pool 57088 bytes free
 
 IRQs:      0 spurious, 0 unclaimed
@@ -1708,8 +1710,8 @@ UNZIP archive [folder] [-L] [-Y]
 
 Each file in the archive expanded into `folder` (the current folder if left out, made if it isn't there), under its
 path in the archive, the folders on that path made too, and a line for each: `5000 bytes unzipped to
-WORK:/Docs/READ.ME`; then the count: `7 files, 12010 bytes unzipped`. `archive` with no `.ZIP` at its end is tried
-as it is, then with `.ZIP`. A file that is there already is replaced only after a question,
+WORK:/Docs/READ.ME`; then the count: `7 files, 12010 bytes unzipped`. `archive` is tried
+as it is, then, if it isn't found and its last name has no dot, with `.ZIP`. A file that is there already is replaced only after a question,
 `Replace WORK:/Docs/READ.ME? (Y/N)`, a key's answer (with the input from a file, it is said and left as it is); `-Y`
 replaces without asking.
 
@@ -1732,10 +1734,10 @@ path, a line each, and the totals.
 
 `UNZIP: archive: not found`, `UNZIP: archive: not a ZIP archive (no end to its directory)`,
 `UNZIP: archive: a ZIP64 or many-disk archive, which UNZIP doesn't read`, and for an entry (the rest still expanded):
-`name: starts at a volume's root: not unzipped`, `name: names a volume: not unzipped`,
-`name: goes up out of the folder: not unzipped`, `name: encrypted: not unzipped`,
-`name: compressed in a way UNZIP doesn't know: not unzipped`, `name: too large (ZIP64): not unzipped`,
-`name: damaged in the archive (its CRC or length is wrong): unzipped as it came`; `UNZIP: -X? (-L, -Y)` (a switch it
+`UNZIP: name: starts at a volume's root: not unzipped`, `UNZIP: name: names a volume: not unzipped`,
+`UNZIP: name: goes up out of the folder: not unzipped`, `UNZIP: name: encrypted: not unzipped`,
+`UNZIP: name: compressed in a way UNZIP doesn't know: not unzipped`, `UNZIP: name: too large (ZIP64): not unzipped`,
+`UNZIP: name: damaged in the archive (its CRC or length is wrong): unzipped as it came`; `UNZIP: -X? (-L, -Y)` (a switch it
 hasn't), `UNZIP: word? (one archive and one folder)`.
 
 #### Since
