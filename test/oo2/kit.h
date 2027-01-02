@@ -5,7 +5,7 @@
  * @brief What the OO-2 kit the tests boot is: its ROM BIOS's version and its USB card's firmware.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The tests boot oo2/0.14 by default (test/oo2/CMakeLists.txt), and an earlier kit by OO2_KIT: a version line then
+ * The tests boot oo2/0.18 by default (test/oo2/CMakeLists.txt), and an earlier kit by OO2_KIT: a version line then
  * names that kit's ROM, and a case that needs a versioned USB card says it is skipped. The including test defines
  * OODOS_OO2_KIT. Kit oo2/N carries BIOS N (ooe-6502's oo2/N/MANIFEST), so the version is the folder's name; the card's
  * firmware is its `usb` line's `fw=` in the kit's oo-2.machine (none before oo2/0.11: the unversioned card, whose

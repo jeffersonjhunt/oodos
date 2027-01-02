@@ -194,13 +194,13 @@ TEST(the_tick_and_the_mirror_keep_the_machines_time)
     CHECK(a.irqs == "IRQs: 0 spurious, 0 unclaimed\r\n");
 }
 
-/// (oodos issue 251) The kit's machine file as the dual-816 card is: its north bridge revision 6 (`rev=6` on its
-/// `northbridge` line) and (oodos issue 256) its DMA controller revision 5 (the `dma` line's `rev=4` made `rev=5`),
-/// written to the scratch folder: its path, or "" (said) if the kit's file hasn't exactly one of each such line.
+/// (oodos issue 251) Kit oo2/0.14's machine file (OODOS_OO2_KIT_14, oodos issue 314: its bridge line has no rev=) as
+/// the dual-816 card is: its north bridge revision 6 (`rev=6` on its `northbridge` line) and (oodos issue 256) its DMA
+/// controller revision 5 (the `dma` line's `rev=4` made `rev=5`), written to the scratch folder: its path, or "" (said) if the kit's file hasn't exactly one of each such line.
 static std::string rev6_machine()
 {
     const std::string out = std::string(OODOS_SCRATCH) + "/nbrev6.machine";
-    std::ifstream in(std::string(OODOS_OO2_KIT) + "/oo-2.machine");
+    std::ifstream in(std::string(OODOS_OO2_KIT_14) + "/oo-2.machine"); // (oodos issue 314) a bridge with no rev=
     std::ofstream o(out);
     unsigned nb = 0, dma = 0;
     for (std::string line; std::getline(in, line);)
@@ -248,8 +248,8 @@ TEST(ms_read_rev6_latched)
     Boot m;
     const std::string machine = rev6_machine();
     REQUIRE(!machine.empty());
-    REQUIRE(m.rig.load(machine, std::string(OODOS_OO2_KIT) + "/bios.rom",
-                       std::string(OODOS_OO2_KIT) + "/bios.rom.lbl"));
+    REQUIRE(m.rig.load(machine, std::string(OODOS_OO2_KIT_14) + "/bios.rom",
+                       std::string(OODOS_OO2_KIT_14) + "/bios.rom.lbl"));
     REQUIRE(m.rig.insert_sd(read_file(CARD)));
     REQUIRE(m.rig.add_labels(LABELS));
     REQUIRE(m.until(IDLE));
