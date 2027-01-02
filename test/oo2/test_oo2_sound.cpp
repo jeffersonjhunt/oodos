@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "dp_sound.h"
+#include "kit.h"
 #include "os.h"
 
 using namespace oodos_rig;
@@ -283,7 +284,7 @@ TEST(identify_says_the_card_and_no_one_holds_it)
     CHECK(has(o, "sndt: info length " + n(sizeof(struct snd_info))));
     CHECK(has(o, "sndt: flags " + n(SNF_CARD)));
     CHECK(has(o, "sndt: id " + n(0xA3)));
-    CHECK(has(o, "sndt: memsize " + n(8 * 16))); // 8 MB in 64 KB units
+    CHECK(has(o, "sndt: memsize " + n(oodos_kit::card_mem_mb("dpsound") * 16))); // the kit's MB in 64 KB units
     CHECK(has(o, "sndt: store fits 1"));
     CHECK(has(o, "sndt: mod channels 4"));
     CHECK(has(o, "sndt: short length 4"));
