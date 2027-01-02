@@ -24,7 +24,7 @@ again by itself at the next prompt), they can run in the background with `&` at 
 the background. Any other name is a program too.
 
 <a id="patterns"></a>
-**Patterns.** Where `COPY`, `DELETE`, `DIR`, `INFO`, `MOVE`, `TYPE` and `ZIP` take a path, its last name may be a pattern: `*` stands for any
+**Patterns.** Where `COPY`, `DELETE`, `DIR`, `INFO`, `MOVE` and `TYPE` take a path, its last name may be a pattern: `*` stands for any
 run of characters (none too) and `?` for one, letters in either case, so `WORK:/Notes/*.TXT` is every name in
 `WORK:/Notes` ending in `.TXT`. A pattern ending in `.*` also matches a name with no dot, so `*.*` is every name.
 Only the last name may have them (`WORK:/*/A.TXT` isn't one). As a name may hold `*` and `?`, a word is a pattern
