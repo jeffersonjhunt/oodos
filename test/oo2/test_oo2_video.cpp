@@ -410,7 +410,9 @@ TEST(a_bank_surface_starts_at_a_bank_stays_in_it_and_with_no_bank_free_is_refuse
 
 TEST(a_bank_surface_on_a_card_without_bank_is_unsupported)
 {
-    Apps m; // the kit the other cases boot: its video card's firmware 1.0
+    const std::string kit_14 = OODOS_OO2_KIT_14; // (oodos issue 314) its video card's firmware 1.0, with no VSF_BANK
+    REQUIRE(std::filesystem::exists(kit_14 + "/MANIFEST"));
+    Apps m(kit_14);
     command(m, "VIDT bank");
     REQUIRE(m.until("vidt: closed\r\n"));
     CHECK(has(m.out, "vidt: bank alloc " + std::to_string(E_UNSUPP)));

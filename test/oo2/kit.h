@@ -5,7 +5,7 @@
  * @brief What the OO-2 kit the tests boot is: its ROM BIOS's version and its USB card's firmware.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The tests boot oo2/0.14 by default (test/oo2/CMakeLists.txt), and an earlier kit by OO2_KIT: a version line then
+ * The tests boot oo2/0.18 by default (test/oo2/CMakeLists.txt), and an earlier kit by OO2_KIT: a version line then
  * names that kit's ROM, and a case that needs a versioned USB card says it is skipped. The including test defines
  * OODOS_OO2_KIT. Kit oo2/N carries BIOS N (ooe-6502's oo2/N/MANIFEST), so the version is the folder's name; the card's
  * firmware is its `usb` line's `fw=` in the kit's oo-2.machine (none before oo2/0.11: the unversioned card, whose
@@ -43,6 +43,37 @@ namespace oodos_kit
                 return static_cast<unsigned>(std::stoul(line.substr(f + 3)) << 8 | std::stoul(line.substr(dot + 1)));
             }
         return 0;
+    }
+
+    /// (oodos issue 314) A protocol card's memory in the kit's machine file, in MB: its line's `mem=` (the line the
+    /// first that starts with `device`, "dpsound" or "dpvideo"), or 8 without one (the frozen kits' before oo2/0.18).
+    inline unsigned card_mem_mb(const std::string &device)
+    {
+        std::ifstream in(std::string(OODOS_OO2_KIT) + "/oo-2.machine");
+        for (std::string line; std::getline(in, line);)
+            if (line.rfind(device + " ", 0) == 0)
+            {
+                const size_t f = line.find(" mem=");
+                return f == std::string::npos ? 8 : static_cast<unsigned>(std::stoul(line.substr(f + 5)));
+            }
+        return 8;
+    }
+
+    /// (oodos issue 314) What the kit's machine file says of a card: the value of `key=` on the first line that starts
+    /// with `device` ("dma", "northbridge", "dpvideo"), or `none` if that line hasn't the key (or there is no line).
+    inline std::string machine_key(const std::string &device, const std::string &key, const std::string &none)
+    {
+        std::ifstream in(std::string(OODOS_OO2_KIT) + "/oo-2.machine");
+        for (std::string line; std::getline(in, line);)
+            if (line.rfind(device + " ", 0) == 0)
+            {
+                const size_t f = line.find(" " + key + "=");
+                if (f == std::string::npos)
+                    return none;
+                const size_t at = f + key.size() + 2;
+                return line.substr(at, line.find_first_of(" \t#", at) - at);
+            }
+        return none;
     }
 
     /// True if the kit's USB card has firmware `major`.`minor` or later; otherwise says the case is skipped, and why.

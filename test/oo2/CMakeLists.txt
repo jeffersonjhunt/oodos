@@ -6,7 +6,7 @@
 #
 # The build is any of ooe-6502's with its tests on (EMU_BUILD_TESTS, the default), the target emu_test_api built;
 # README.md, "The OO-2's tests", says how to make one. The kit the tests boot is that build's source tree's
-# oo2/0.14, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
+# oo2/0.18, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
 #
 # S2's test (test_oo2_boot) and S3's (test_oo2_irq) boot OODOS's kernel from a card: the build makes oodos2/kernel's
 # BOOT.BIN (make, with oocc's ca65 and ld65) and the card holding it alone (tools/mkcard.py, with Python 3), into this
@@ -50,18 +50,24 @@ if(NOT OOE_TEST_API_VERSION OR OOE_TEST_API_VERSION VERSION_LESS OODOS_TEST_API_
 endif()
 message(STATUS "ooe-6502's test API ${OOE_TEST_API_VERSION} (pinned ${OODOS_TEST_API_PIN}), from ${ooe-6502_DIR}")
 
-# The kit: oo2/0.14 (BIOS 0.14, 0.12's code; the USB card at $B2 with firmware 1.2, which keeps no Caps Lock (oo-2
-# issue 34; firmware 1.1's, from kit oo2/0.11, kept it in LOCKS, and the tests about it say fw=1.1 themselves); 0.13's
-# OO-AP line, fitted only with the test API's set_ooap(); 0.9's IRQ handlers, 0.8's OS boot) in the source tree the
-# ooe-6502 build was made from (its cache says where).
+# The kit: oo2/0.18 (oodos issue 314; BIOS 0.18; the north bridge's revision 7, with its multiply and divide unit;
+# the video card's firmware 1.2, with SCOLS, and the sound card's 1.1, each with 32 MB; the USB card at $B2 with
+# firmware 1.2, which keeps no Caps Lock (oo-2 issue 34; firmware 1.1's, from kit oo2/0.11, kept it in LOCKS, and the
+# tests about it say fw=1.1 themselves); CPU 1 and the OO-AP, fitted only with the test API's switches) in the source
+# tree the ooe-6502 build was made from (its cache says where).
 if(NOT OO2_KIT)
     load_cache("${ooe-6502_DIR}" READ_WITH_PREFIX OOE_ CMAKE_HOME_DIRECTORY)
-    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.14")
+    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.18")
 endif()
-set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.14)")
+set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.18)")
 if(NOT EXISTS "${OO2_KIT}/MANIFEST")
     message(FATAL_ERROR "no OO-2 kit at ${OO2_KIT} (set OO2_KIT)")
 endif()
+# The older kits some cases boot on purpose sit beside it, or are given: OO2_KIT_14 (oodos issue 314) is the tests'
+# default kit before 2.19, for the cases that need its machine (the video card's firmware 1.0; a north bridge line
+# with no rev=); OO2_KIT_15, _16 and _17 follow, where their suites are.
+get_filename_component(OO2_KITS "${OO2_KIT}" DIRECTORY)
+set(OO2_KIT_14 "${OO2_KITS}/0.14" CACHE PATH "the OO-2 kit with the video card's firmware 1.0 (ooe-6502's oo2/0.14)")
 message(STATUS "the OO-2 kit: ${OO2_KIT}")
 
 enable_testing()
@@ -137,7 +143,7 @@ add_executable(test_oo2_irq test_oo2_irq.cpp)
 add_dependencies(test_oo2_irq oo2_card)
 target_link_libraries(test_oo2_irq PRIVATE ooe::test_api)
 target_compile_options(test_oo2_irq PRIVATE -Wall -Wextra)
-target_compile_definitions(test_oo2_irq PRIVATE OODOS_OO2_KIT="${OO2_KIT}" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}"
+target_compile_definitions(test_oo2_irq PRIVATE OODOS_OO2_KIT="${OO2_KIT}" OODOS_OO2_KIT_14="${OO2_KIT_14}" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}"
                            OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_irq COMMAND test_oo2_irq)
 
@@ -1026,10 +1032,11 @@ oo2_progtest(oo2_redir)
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries: the one its build chose (CONSOLE_FONT), as the build copied it.
 # (2.14, oodos issue 192) its cases about VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (the video card's firmware
-# 1.1), beside the kit the rest boot, or OO2_KIT_15 if given.
-get_filename_component(OO2_KITS "${OO2_KIT}" DIRECTORY)
+# 1.1), beside the kit the rest boot, or OO2_KIT_15 if given; (oodos issue 314) the case about a card without VSF_BANK
+# boots oo2/0.14 (firmware 1.0), or OO2_KIT_14.
 set(OO2_KIT_15 "${OO2_KITS}/0.15" CACHE PATH "the OO-2 kit with the video card's firmware 1.1 (ooe-6502's oo2/0.15)")
-oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt" OODOS_OO2_KIT_15="${OO2_KIT_15}")
+oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt" OODOS_OO2_KIT_15="${OO2_KIT_15}"
+             OODOS_OO2_KIT_14="${OO2_KIT_14}")
 # (OODOS 2.9) test_oo2_font: the font manager, group $05, by FNTT.816 and FONT on progcard.img; the fonts' PSF2 files
 # for their glyphs on the card.
 oo2_progtest(oo2_font OODOS_FONTS_BUILD="${FONTS_BUILD}")

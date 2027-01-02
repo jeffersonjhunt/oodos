@@ -1105,14 +1105,19 @@ cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the U
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
                 .byte   $FF                                              ; byte 2: SOUND_FT_TWOSID to SOUND_FT_MORE, all 8
         .assert SOUND_FT_TWOSID | SOUND_FT_TUNES | SOUND_FT_DOC | SOUND_FT_PCM | SOUND_FT_MP3 | SOUND_FT_EQ | SOUND_FT_VIS | SOUND_FT_MORE = $FF, error, "SOUND_FT_"
-                .byte   SOUND_FT2_TONE | SOUND_FT2_SIDMODEL | SOUND_FT2_FWUPDATE | SOUND_FT2_MOD | SOUND_FT2_SNES
-                .byte   0, 0, 0, 0                                       ; sound
+                .byte   SOUND_FT2_TONE | SOUND_FT2_SIDMODEL | SOUND_FT2_FWUPDATE | SOUND_FT2_MOD | SOUND_FT2_SNES | SOUND_FT2_LONG
+                .byte   0, 0, 0, 0                                       ; sound (2.19: firmware 1.1's LONG isn't
+                                                                         ;   driven yet; named so its bit isn't news
+                                                                         ;   at each boot, oodos issue 314)
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
                 .byte   CN_VIDEO2 | CN_VIDEO2_14
-                .byte   0, 0, 0, 0, 0                                    ; video (2.12: modes; 2.13: the cursor and
+                .byte   VIDEO_F3_SCOLS, 0, 0, 0, 0                       ; video (2.12: modes; 2.13: the cursor and
                                                                          ;   the pointer, oodos issues 125 and 140;
                                                                          ;   2.14: bitmap 256's WIDE, VID_LAYER's
-                                                                         ;   CONFIG, and BANK, VSF_BANK, issue 192)
+                                                                         ;   CONFIG, and BANK, VSF_BANK, issue 192;
+                                                                         ;   2.19: byte 3's SCOLS, firmware 1.2's,
+                                                                         ;   named so its bit isn't news at each
+                                                                         ;   boot, oodos issue 314)
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
                 .byte   OOAP_F_JOBS | OOAP_F_OVERLAYS | OOAP_F_DOUBLE        ; (2.14) the OO-AP: byte 2, its class's
                 .byte   0, 0, 0, 0, 0                                    ;   (JOB and UCLOAD aren't driven yet; named

@@ -1895,12 +1895,14 @@ TEST(cards_lists_each_card_its_board_and_firmware_and_v_its_id_build_and_feature
     std::string o = m.com1("CARDS");
     CHECK(o == "CARDS\r\n" + cards_said(cards, false) + ROOT);
     // What the emulator's cards report, said as the machine's: the SD card's firmware 0.2 (its IDENTIFY sector), the
-    // video and sound cards' 1.0 with 8 MB, and the USB card's 1.1 with Caps Lock (kits oo2/0.11-0.13) or 1.2 with no
-    // feature (kit oo2/0.14 on).
+    // DMA controller's and the north bridge's revisions, the video card's firmware (1.0 without `fw=`) and memory (8
+    // MB without `mem=`) as the kit's machine file gives them (oodos issue 314), and the USB card's 1.1 with Caps Lock
+    // (kits oo2/0.11-0.13) or 1.2 with no feature (kit oo2/0.14 on).
     CHECK(has(o, "  $7    SD            2      0.2\r\n"));
-    CHECK(has(o, "  $8    DMA           4      none\r\n"));
-    CHECK(has(o, "  $9    Video         3      1.0       8 MB, protocol 1\r\n"));
-    CHECK(has(o, "  $D    North bridge  5      none\r\n"));
+    CHECK(has(o, "  $8    DMA           " + oodos_kit::machine_key("dma", "rev", "?") + "      none\r\n"));
+    CHECK(has(o, "  $9    Video         3      " + oodos_kit::machine_key("dpvideo", "fw", "1.0") + "       " +
+                     oodos_kit::machine_key("dpvideo", "mem", "8") + " MB, protocol 1\r\n"));
+    CHECK(has(o, "  $D    North bridge  " + oodos_kit::machine_key("northbridge", "rev", "5") + "      none\r\n"));
     if (oodos_kit::usb_fw() == 0x0101)
         CHECK(has(o, "  $B    USB           2      1.1       Caps Lock\r\n"));
     else if (oodos_kit::usb_fw() == 0x0102)
