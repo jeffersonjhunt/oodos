@@ -211,7 +211,7 @@ to the bytes filled:
 | 18 | 2 | `STB_PROCS` | programs there are: the caller, each program waiting for a child (the shell among them) and, from OODOS 2.3, those in the background and any ended that its parent has not collected |
 | 20 | 4 | `STB_FREE` | the memory free, in bytes: the page allocator's free pages times 256 |
 | 24 | 4 | `STB_POOL` | bank 0's pool free, in bytes (programs' stacks and direct pages come from it) |
-| 28 | 2 | `STB_CPUS` | (OODOS 2.14, group `$00`'s interface 7) the CPUs OODOS brought up, 1 on today's OO-2; the boot's first line says it too, and the shell draws a plate for each at the boot |
+| 28 | 2 | `STB_CPUS` | (OODOS 2.14, group `$00`'s interface 7) the CPUs OODOS brought up (from OODOS 2.16, 2 when the boot starts the second CPU); the boot's first line says it too, and the shell draws a plate for each at the boot |
 
 A later OODOS may add to the end of the block, never otherwise.
 
@@ -493,7 +493,7 @@ as 1.
 | `ESC 7`, `ESC 8` | keep the cursor's place and the colours; put them back (the top left and the default colours if none were kept) |
 | `ESC [ ? 25 h`, `l` | show the cursor; hide it |
 | `ESC c` | reset: the default colours, the cursor shown, and the screen cleared with the cursor at the top left; (2.12) the first screen back, the whole screen scrolling again, the cursor's default shape, and what `ESC 7` kept forgotten |
-| `ESC [` *top* `;` *bottom* `r` | (2.12) the scrolling region: rows *top* to *bottom* (the whole screen if left out, or if *bottom* isn't below *top*); the cursor to the top left. LF at the region's foot scrolls the region alone |
+| `ESC [` *top* `;` *bottom* `r` | (2.12) the scrolling region: rows *top* to *bottom* (the whole screen if left out); the cursor to the top left. If *bottom* isn't below *top* the sequence is refused, as on a VT220: the region and the cursor stay as they were. LF at the region's foot scrolls the region alone |
 | `ESC D`, `ESC M` | (2.12) the cursor down a row, the region scrolling up at its foot (as LF); up a row, the region scrolling down at its top |
 | `ESC [` *n* `L`, `M` | (2.12) *n* blank rows put in at the cursor's row, those below moved down; *n* rows taken out there, those below moved up; within the region, and only when the cursor is in it; the cursor to its row's start |
 | `ESC [` *n* `@`, `P` | (2.12) *n* blanks put in at the cursor, the rest of the row moved right; *n* characters taken out there, the rest moved left |
@@ -523,7 +523,7 @@ same and moves the cursor to the top left. The cursor's moves, the erases and `E
 standard tools write it (libsixel's `img2sixel`, for one), is drawn on the main screen's terminals when the video card
 draws (`ESC [ c`'s answer has the 4, and [`CON_SIZE`](#os-0109)'s `CSB_FLAGS` has `CSF_SIXEL`). The image starts at
 the cursor's cell, one screen pixel for each of its pixels, and is cut at the screen's right edge; rows that go past
-the foot scroll the screen up (within a scrolling region, they are cut at its foot). After it the cursor is at the
+the foot scroll the screen up (with a scrolling region set, they are cut at the screen's foot). After it the cursor is at the
 start of the row below the image. Its colours are taken as 4 bits each of red, green and blue; (2.14) a colour given in HLS
 (`#` *n* `; 1 ;` *hue* `;` *lightness* `;` *saturation*, the hue 0-360 with 0 blue, 120 red and 240 green, the others
 0-100) is taken to the same 4 bits as the red, green and blue it names. *p2* 1 leaves the pixels the image doesn't set showing the text below; otherwise they are
@@ -542,10 +542,10 @@ dropped.
 **The second screen** (from OODOS 2.12) is for a program that draws on the whole screen, as EDIT and HELP do: it
 writes `ESC [ ? 1049 h` as it starts and `ESC [ ? 1049 l` as it ends, and the lines at the prompt are there again as
 they were. The second screen is the terminal's size; a size that changes while it is shown changes it at once, and the
-first is laid out again at the new size when it comes back. Looking back (Shift+Page Up) shows the first screen's
-lines meanwhile. A program that ends with the second shown gets the first back, as with the colours.
+first is laid out again at the new size when it comes back. There is no looking back from the second
+screen: Shift+Page Up does nothing while it is shown. A program that ends with the second shown gets the first back, as with the colours.
 An `ESC _` string, which neither screen shows, is sent to COM1 as well, from either screen: a program's word for a
-terminal there (D-Flat's `dfp_say` uses it to say what it does, for a test or a person to read). From OODOS 2.13
+terminal there (to OODOS 2.13 D-Flat's `dfp_say` used it to say what it does, for a test or a person to read; from 2.14 it writes to the debug channel, [`DBG_WRITE`](#os-0600)). From OODOS 2.13
 nothing else a program on the screen writes reaches COM1.
 
 **The colours** (`m`), one or more numbers, each acting in turn:
@@ -568,7 +568,7 @@ OODOS swaps them: a program uses ANSI's numbers.
 **Read and dropped:** any other `ESC [` sequence, to its final byte (`$40-$7E`), including those with a mark other
 than `?` after the `[` or with bytes from `$20-$2F` before the final; `ESC P`, `ESC ]`, `ESC ^` and `ESC _`, to
 `ESC \` (`ESC ]` ends at BEL too, which then doesn't ring); `ESC (`, `ESC )`, `ESC *` and `ESC +` with the byte after
-them; and `ESC` with any other byte. A sequence keeps at most 16 numbers, each held to 9,999; the rest are read past.
+them; `ESC` and another byte from `$20-$2F`, with the bytes after it to one of `$30` or more (so `ESC # 8` shows nothing); and `ESC` with any other byte. A sequence keeps at most 16 numbers, each held to 9,999; the rest are read past.
 
 **What a program can rely on:** a sequence written in one [`CON_WRITE`](#os-0103), with no LF in it and within 256
 characters, is never split by another program's output on the screen. A sequence may be split across writes. The
@@ -969,7 +969,7 @@ built-in 8 x 16 font, 106 x 43 in Gohufont 6 x 11, 80 x 36 in Fixed 8 x 13. Its 
 ([`CON_FONT`](#os-010a)) and its screen mode ([`CON_SCREEN`](#os-010c): 100 x 37 in 800 x 600 and the built-in
 font); in 640 x 480 it is never under 80 x 30, as the font manager's fonts are 8 x 16 at most. Without a video
 card it is 80 x 30, the cell and the font 0. While a program holds the display it is the size the console has when the
-display comes back. The main screen's `CSB_FLAGS` are 0.
+display comes back. The main screen's `CSB_FLAGS` are `CSF_SIXEL` when its terminals draw sixel images (OODOS 2.14), and 0 otherwise.
 
 On COM1's terminal (OODOS 2.13) the cell and the font are 0 and `CSB_FLAGS` has `CSF_REMOTE`; the size is the one
 last known, 80 x 24 (a VT220's) from the boot until the terminal is asked. With `CSF_ASK` in `CSB_FLAGS` (OODOS 2.14)
@@ -1161,7 +1161,7 @@ Carry clear, A 0.
 #### Errors
 
 `E_BADARG` (`CPB_LEN` under 8, or a shape past `CPS_BUSY`); `E_UNSUPP` (the terminal has no screen: the caller's
-output stream is a file, there is no video card, or (OODOS 2.13) the caller is on COM1's terminal).
+output stream is a file, there is no video card, a program holds the display ([`VID_OPEN`](#os-1001)), or (OODOS 2.13) the caller is on COM1's terminal).
 
 #### Side effects
 
@@ -1216,8 +1216,8 @@ Carry clear, A 0.
 #### Errors
 
 `E_BADARG` (`PSB_LEN` under 16, a width past 64, a height of 0 or past 64, another format, or a slice past 15);
-`E_UNSUPP` (the video card doesn't draw the pointer itself, or the terminal has no screen: the caller's output stream
-is a file, there is no video card, or (OODOS 2.13) the caller is on COM1's terminal); `E_NOMEM` (the card's memory refused the shape); `E_BUSY` (the card was
+`E_UNSUPP` (for a shape, the video card doesn't draw the pointer itself: `PSB_W` 0, the card's arrow back, is not refused for that; or the terminal has no screen: the caller's output stream
+is a file, there is no video card, a program holds the display ([`VID_OPEN`](#os-1001)), or (OODOS 2.13) the caller is on COM1's terminal); `E_NOMEM` (the card's memory refused the shape); `E_BUSY` (the card was
 another's at that moment: try again).
 
 #### Side effects
@@ -1283,7 +1283,7 @@ keeps of the RAM's runs is full (every program's segments and blocks and OODOS's
 #### Side effects
 
 The pages are the caller's process ID's until it frees them or ends. With `MAF_SHARED` they are marked as shared:
-on the OO-2's one CPU nothing else changes, but a program that hands a block to another running beside it marks it
+on the OO-2 nothing else changes, with one CPU or (from OODOS 2.16) two, but a program that hands a block to another running beside it marks it
 so, for a machine where it will matter.
 
 #### C
@@ -1418,7 +1418,7 @@ Carry clear. A the volume's number, 0-7 (`FS_VOLUMES` at once). X not kept.
 #### Errors
 
 `E_BADARG` (a flag not known, `FSM_CARD` with `FSM_CPM`, a user over 15, a format OODOS doesn't know, or the block
-short); `E_BADNAME` (no path, or the name isn't a volume name: 1-31 characters from `!` to `~`, neither `:` nor `/`;
+short); `E_BADNAME` (no path, a path over 63 characters, or the name isn't a volume name: 1-31 characters from `!` to `~`, neither `:` nor `/`;
 with no name given, the volume's own isn't one); `E_EXISTS` (a mounted volume has that name, in any case); `E_BUSY`
 (that image, or the card, is mounted already: for `FSM_CPM`, the image mounted as OOFS, that user area of it
 mounted, or the image mounted in another format); `E_FULL` (8 volumes mounted, or 7 image files); `E_NOTFOUND` (no
@@ -2049,7 +2049,8 @@ Carry clear. A and X not kept.
 #### Side effects
 
 The program's current volume and folder are that folder's: a path with no volume starts there, and so does
-`VOL:path` on the same volume ([chapter 5](05-files.md#paths)). A program starts with none.
+`VOL:path` on the same volume ([chapter 5](05-files.md#paths)). A program starts with those of the program that ran it
+([chapter 2](02-programs.md)).
 
 #### C
 
@@ -2277,7 +2278,7 @@ A program's end is its caller's to report: OODOS says nothing on the console for
 
 The program didn't start, and nothing it was given is still held: `E_NOFUNC` without `OOFS.BIN`; `E_BADARG` (the
 block's length or flags, a command line over 255 characters); `E_FULL` (64 processes already);
-`E_NOTFOUND`; `E_ISDIR` (a folder that isn't a bundle, or a bundle with no `COMMAND.816`); `E_BADPROG` (a header,
+`E_NOTFOUND`; `E_ISDIR` (a folder that isn't a bundle, or a bundle whose `COMMAND.816` isn't a file); `E_NOTFOUND` too for a bundle with no `COMMAND.816`; `E_BADPROG` (a header,
 segment or relocation [chapter 6](06-the-816-format.md) refuses); `E_UNSUPP` (a file on a CP/M volume: OODOS runs
 no CP/M program); `E_NOMEM`; the file group's errors for the path and the read (`E_BADNAME`, `E_NOTDIR`,
 `E_CHANGED`, `E_IO`).
@@ -3601,7 +3602,9 @@ write fails (the volume is full, write-protected, or the card was taken out), OO
 goes to COM1 (`DCB_WHY` keeps the error). `DEBUG COM2` holds COM2, at 115,200 baud 8-N-1, until the setting
 changes: meanwhile [`SIO_OPEN`](#os-1400) of COM2 is `E_BUSY`. The setting is the whole system's, and lasts until
 the next restart. Interface version 1; `OS_VERSION`'s version for the group is 0 before OODOS 2.14, when every call
-here is `E_NOFUNC`.
+here is `E_NOFUNC`. The channel is `TERM.BIN`'s (OODOS 2.14): with no video card, or no `TERM.BIN` on the card, no
+debug line goes anywhere, COM1 included; [`DBG_WRITE`](#os-0600) returns `DBG_FILTERED` whatever it is given,
+[`DBG_LEVEL`](#os-0601) 0, and [`DBG_CONFIG`](#os-0602) `E_NODEV` for any block, one that only asks too.
 
 <a id="os-0600"></a>
 ### $0600 DBG_WRITE: send a debug line
@@ -3698,7 +3701,7 @@ Carry clear, A 0, and the block's out fields filled.
 
 `E_BADARG`: a length under `DCB_SIZE`, a destination or level out of range, a path too long, or `DBG_FILE` with no
 path given and none before. `E_BUSY`: `DBG_COM2` while a program has COM2 open ([`SIO_OPEN`](#os-1400)). `E_NODEV`:
-`DBG_COM2` with no serial card.
+`DBG_COM2` with no serial card; any call when `TERM.BIN` isn't loaded (no video card, or no `TERM.BIN` on the card).
 
 #### Side effects
 
@@ -3711,7 +3714,7 @@ then. Lines meant for one destination never go to another, but for the fall back
 
 #### C
 
-`unsigned dbg_config(struct dbg_config *b)`: 0 or the error; `b->len` set first.
+`unsigned dbg_config(struct dbg_config *b)`: 0 or the error; `b->len` set for you.
 
 #### Since
 
@@ -4735,7 +4738,8 @@ status record, `SNR_` bytes) in `SNC_RES`, as many as its room holds.
 
 #### Errors
 
-`E_BADARG` (the block's length, an operation not listed, arguments too long, or the card's refusal of a value, a
+`E_BADARG` (the block's length, an operation not listed, arguments too long, fewer than 2 bytes of arguments for
+`SOP_STREAM_OPEN` or `SOP_STREAM_CLOSE`, or the card's refusal of a value, a
 state or a handle's kind); `E_NODEV` (no sound card, for a command that reads the card's state); `E_NOTFOUND` or
 `E_BUSY` (the card not the caller's, for the rest); `E_NOTFOUND` (a handle not the card's); `E_FULL` (256 objects, at
 `SOP_STREAM_OPEN`); `E_NOMEM`; `E_BUSY` (the chips a tune needs held by music); `E_UNSUPP`; `E_IO`.
@@ -4807,7 +4811,7 @@ bytes loaded.
 `SND_LOAD`'s, but for its length and address checks; and `E_BADARG` (`SNL_FLAGS` with a bit but `SLF_NOWAIT`, no
 bytes from the file's position, or a length past the file's end: all refused before the card is asked, so nothing
 is made); (2.18, `SLF_NOWAIT`) `E_BUSY` (a load of the caller's that returned at once still moving), `E_FULL` (the
-program's threads at `TH_MAX`: the load counts as one while it moves);
+program's threads at `TH_MAX`: the load counts as one while it moves), and [`TH_START`](#os-0413)'s `E_NOMEM` (bank 0's pool can't give the load's stack) and `E_BREAK` (the program is being ended);
 `E_NOTFOUND` (a handle not open by the caller); `E_ISDIR` (a folder's handle); the file group's errors for a read
 (`E_IO` for a read error).
 
@@ -4920,7 +4924,7 @@ X `$1202`. A/Y a pointer to a block (`IRB_`):
 | 0 | 2 | `IRB_LEN` | the block's length: `IRB_SIZE` (12) or more |
 | 2 | 2 | `IRB_FLAGS` | `IRF_WAIT` (`$0001`): wait until there is an event; other bits 0 |
 | 4 | 4 | `IRB_BUF` | room for `IRB_MAX` events of 16 bytes, within one bank |
-| 8 | 2 | `IRB_MAX` | the events the buffer holds |
+| 8 | 2 | `IRB_MAX` | the events the buffer holds, 1 or more |
 | 10 | 2 | `IRB_DONE` | out: the events read |
 
 An event (`IE_`, 16 bytes):
@@ -4954,7 +4958,7 @@ Carry clear. Up to `IRB_MAX` events in the buffer, the oldest first; A and `IRB_
 
 #### Errors
 
-`E_BADARG`: the block's length, or a flag other than `IRF_WAIT`. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+`E_BADARG`: the block's length, a flag other than `IRF_WAIT`, or `IRB_MAX` 0. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
 
 #### Side effects
 
@@ -5916,7 +5920,7 @@ OODOS 2.18
 
 #### Entry
 
-X `$1508`. A/Y a pointer to an `APU_` block, as [`AP_UCLOAD`](#os-1507)'s, `APU_DATA` a file handle of the caller's
+X `$1508`. A/Y a pointer to an `APU_` block, as [`AP_UCLOAD`](#os-1507)'s but `APU_FLAGS` 0 (`APU_EMPTY` too is `E_BADARG` here), `APU_DATA` a file handle of the caller's
 open for reading: its bytes from its position, `APU_LENGTH` of them (0: to its end). The file may be one inside the
 program's own bundle (`NAME.APP/OVERLAY.MC`).
 
@@ -5926,7 +5930,8 @@ As `AP_UCLOAD`'s. The file's position is after the bytes read.
 
 #### Errors
 
-As `AP_UCLOAD`'s; and the file's: not the caller's, not open for reading, or fewer bytes than `APU_LENGTH` there
+As `AP_UCLOAD`'s; and the file's: not a handle the caller has open (`E_NOTFOUND`), a folder's handle (`E_ISDIR`), not
+open for reading, no bytes from its position or fewer than `APU_LENGTH` there
 (`E_BADARG`), a read error (`E_IO`).
 
 #### Side effects
@@ -6008,8 +6013,8 @@ X `$150A`. A/Y a pointer to a block (`APQ_`, 52 bytes):
 | 12 | 2 | `APQ_N` | the records, 1-`AP_BATCH_MAX` (16) |
 | 14 | 2 | `APQ_RES` | reserved, 0 |
 | 16 | 4 | `APQ_RECS` | the records, `AP_JOBLEN` (44) bytes each, in the caller's memory (24 bits; +19 0) |
-| 20 | 16 | `APQ_IN` | an `APX_` block, written before the jobs (its `APX_LEN` 0: none) |
-| 36 | 16 | `APQ_OUT` | an `APX_` block, read after the last (its `APX_LEN` 0: none) |
+| 20 | 16 | `APQ_IN` | an `APX_` block, written before the jobs (its `APX_LEN` 0: none; else 16, any other `E_BADARG`) |
+| 36 | 16 | `APQ_OUT` | an `APX_` block, read after the last (its `APX_LEN` 0: none; else 16, any other `E_BADARG`) |
 
 #### Exit
 
@@ -6058,8 +6063,9 @@ Carry clear, A 0: the bytes are in the handle. The file's position is after them
 
 #### Errors
 
-`E_BADARG`: a flag set, not a handle of the holder's, past the handle's end, or the file's checks (as
-[`VID_FLOAD`](#os-100d)'s). `E_IO`: a read error, or the transfer stalled.
+`E_BADARG`: a flag set, not a handle of the holder's, past the handle's end, or no bytes from the file's position or
+fewer than asked. The file's other checks are as [`VID_FLOAD`](#os-100d)'s: `E_NOTFOUND` (not a handle the caller has
+open), `E_ISDIR` (a folder's handle). `E_IO`: a read error, or the transfer stalled.
 
 #### Side effects
 
@@ -6128,7 +6134,7 @@ X `$150D`. A 0.
 #### Exit
 
 Carry clear. A the low word of the card's registers' address, X its high byte (`$F85000`, as `AP_OPEN` gives). The
-direct mode's registers (`DWIN` to `VL`, `+$30`-`+$6F`) are the holder's to drive until `AP_CLOSE`.
+direct mode's registers (`DWIN`, `+$30`-`+$3F`, and `DIN` to `DCTL`, `+$60`-`+$7A`; `+$40`-`+$5F` between them is `TEXT`, the scalar unit's) are the holder's to drive until `AP_CLOSE`.
 
 #### Errors
 

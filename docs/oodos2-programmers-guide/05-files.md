@@ -57,8 +57,9 @@ soft hyphen, and neither `.` nor `..`: OOFS's rules. Names are compared without 
 they were given. A path is 511 bytes at most.
 
 **The current volume and folder** are the program's, set by [`FS_CHDIR`](03-function-reference.md#os-0310). A
-program starts with none: until it sets one, every path it gives must start with a volume's name. If its current
-volume is unmounted, it has none again.
+program starts with those of the program that ran it ([chapter 2](02-programs.md)). With none, every path it gives
+must start with a volume's name; if its current
+volume is unmounted, it has none.
 
 ## Handles
 
