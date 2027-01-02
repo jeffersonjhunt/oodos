@@ -4,13 +4,13 @@
 contract, so it stays with the code. The plans it names (`oodos2.md`, `fs.md` and the stages' files) were
 `hw/future/`'s; its links to them point at the GitHub mirror.*
 
-**Frozen at 2.0 (pending the tag).** The owner answered [the questions](#questions-for-the-owner) and
+**Frozen at 2.0 (tag `oodos-2.0`, 2026-12-05).** The owner answered [the questions](#questions-for-the-owner) and
 [the open choices](#e-the-proposed-choices-still-open) on 2026-12-05, "as recommended", but for question 8 (the
 memory group built before the freeze, as stage S12f, rather than deferred). The release change is the branch
 `release/2.0`, off oodos main `18777bb` (S12f merged, build 15): OODOS **2.0 build 16**, `OSVF_DEV` clear, the
 banner's first line "OODOS 2.0 build 16", OOFS format version 1 (oofs's tag `format-1`), and AGENTS.md's section
 "OODOS 2.0's interfaces are stable" ([below](#the-agentsmd-section)); [the release steps](#g-the-release-steps-after-the-owners-word)
-say where each stands. The tag `oodos-2.0` waits for the owner's final word. Written 2026-12-05 as a proposal on
+say where each stands. The tag `oodos-2.0` was made on 2026-12-05, on the merge of `release/2.0` into main. Written 2026-12-05 as a proposal on
 branch `docs/freeze-2.0`, off oodos main `b4ad2d7` (S12e merged, build 14), and brought up to S12f on `release/2.0`.
 
 **The scope** is D13's ([oodos2.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d13-what-the-first-20-is)): stages S0-S9 and S12 (S12a-c, S12e and,
@@ -510,7 +510,7 @@ bytes (`IE_KIND`, `IE_FLAGS`, `IE_UNIT`, `IE_MODS`, `IE_TIME` in `TM_MS`'s milli
 `IE_Y`, `IE_Z`, `IE_CHAR`); the kinds `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5 and
 `IEK_SOUND` 6, each asked for by its bit (`INK_KEY` `$01` ... `INK_SOUND` `$20`); the flags `IEF_UP`, `IEF_REPEAT`,
 `IEF_CHAR`, `IEF_LOST`. `IEK_SOUND`'s record (`IES_EVENT`, `IES_STATUS`, `IES_DATA`'s eight bytes) and the card's
-event kinds as OODOS passes them (`SEV_LOST` and `SEV_TUNE_STARTED` ... `SEV_MOD_ENDED`, 19), delivered only to a
+event kinds as OODOS passes them (`SEV_LOST` and `SEV_TUNE_STARTED` ... `SEV_MOD_ENDED`, 18), delivered only to a
 program that holds the sound card and owns the input device with `INK_SOUND`
 ([chapter 9, "Events"](oodos2-programmers-guide/09-sound.md#events)). A program ignores a kind it
 doesn't know.
@@ -551,13 +551,13 @@ OODOS 2.0 reads and writes OOFS **format version 1** exactly as oofs's `spec/for
 registry's codes define it at the oofs tag `format-1`, including the writer field OODOS puts in the header (`OOD2`,
 S6's P7) and the dates it writes (from the real-time clock, FAT's packed form at the call). Changing that format
 is oofs's, by its version rule; OODOS taking a new format version is an addition to the file group, with its version
-raised. **CP/M volumes:** the image formats in oodos's `diskdefs` (oodos-8m, oodos-32m, oodos-ram, apple-do) found
+raised. **CP/M volumes:** the image formats in oodos's `diskdefs` (oodos-8m, oodos-32m, oodos-ram) and cpmtools's own apple-do, found
 by size or named by `/F:`, one user area a mount, and what the driver keeps and drops (fs.md's table, decided
 2026-12-04), as S9 built it ([chapter 5, "CP/M volumes"](oodos2-programmers-guide/05-files.md#cpm-volumes)).
 
 ### `OOFS.BIN` ###
 
-**Internal** (question 3): its header (version 3, 80 bytes), its entries and its imports are the kernel's and
+**Internal** (question 3): its header (version 3, 80 bytes, at 2.0; its version has moved since, to 6 in 2.17), its entries and its imports are the kernel's and
 built with it (and, from 2.11, where it loads: bank `$04` up, `$03` being `TERM.BIN`'s, [below](#the-card-the-boot-and-the-names)). Covered only as a file on the card. Without it the kernel boots to its own console and says "no
 OOFS.BIN on the card: no file calls"; with no loader, no program runs, so groups `$03` and `$04` are always present
 (at versions 2 and 1) for any program that does (the owner, 2026-12-05: the table's "0 without `OOFS.BIN`" removed).
@@ -1262,7 +1262,7 @@ below became **16** (S12f took 15).
    (the owner, 2026-12-05): `https://assets.oneoffendeavors.com/oo-2/oodos/2.0/oodos2-2.0.img.gz`, with
    `oodos2-2.0.sha256` beside it (the image's sha256 `94abe02b…2419`, and the gzip's), outside the catalog's
    `oo-1/catalogs/` prefix. It goes in the disk catalog as `oodos-2.0-card` when the site has an OO-2 to boot it.
-9. **Waits for the owner's word.** **The tag:** `oodos-2.0` on the merge commit on main, annotated "OODOS 2.0: the 2.x interfaces frozen (the owner,
+9. **Done, 2026-12-05** (annotated "OODOS 2.0 (build 16): the interfaces frozen (the owner, 2026-12-05)."). **The tag:** `oodos-2.0` on the merge commit on main, annotated "OODOS 2.0: the 2.x interfaces frozen (the owner,
    date)", pushed to origin (Gitea). 1.0's two tags (`v1.0`, `oodos-1.0`) suggest a `v2.0` beside it; *proposed:*
    `oodos-2.0` alone, as the brief says, since `v1.0` came from the split.
 10. **Waits for the tag.** **oo-2** (question 4): its jump table's five entries, the boot record version 1 and the `BOOT.BIN` load marked
