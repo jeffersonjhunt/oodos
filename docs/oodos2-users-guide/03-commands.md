@@ -24,7 +24,7 @@ again by itself at the next prompt), they can run in the background with `&` at 
 the background. Any other name is a program too.
 
 <a id="patterns"></a>
-**Patterns.** Where `COPY`, `DELETE`, `DIR`, `INFO`, `MOVE` and `TYPE` take a path, its last name may be a pattern: `*` stands for any
+**Patterns.** Where `COPY`, `DELETE`, `DIR`, `INFO`, `MOVE`, `TYPE` and `ZIP` take a path, its last name may be a pattern: `*` stands for any
 run of characters (none too) and `?` for one, letters in either case, so `WORK:/Notes/*.TXT` is every name in
 `WORK:/Notes` ending in `.TXT`. A pattern ending in `.*` also matches a name with no dot, so `*.*` is every name.
 Only the last name may have them (`WORK:/*/A.TXT` isn't one). As a name may hold `*` and `?`, a word is a pattern
@@ -131,7 +131,7 @@ same time: two CPUs that each keep up score 200 (on one CPU the two share it and
 alone: the 2-core scores are one CPU's`. The OO-AP is held by one program at a time, so with two cores the first copy
 runs `float (OO-AP)` and `frame (OO-AP)` on the card and the second in software, as BENCH says. From OODOS 2.18 BENCH
 also checks that a row's two copies really ran at once: a row where one started only after the other had ended says
-`not at once` in place of its score. On a machine with one CPU the `2 cores:` line says so.
+`not at once` in place of its score. On a machine with one CPU the `2 cores:` line says so, and with `-1` on a machine with two it says `2 cores: not run (-1)`.
 
 BENCH prints only between its kernels, never while one is timed, and leaves the screen and everything else running as
 it would in real use. The whole run takes about 50 seconds on one CPU and about 2 minutes with two; the last line says
@@ -217,7 +217,7 @@ BUFFER bytes
 
 #### Output
 
-With no size, the size now. With one, nothing: output sent to a file (`>`, `>>`, `2>`) from then on gathers in a buffer of that many bytes before it is written ([chapter 2](02-volumes-and-programs.md#redirection)). It is 4096 at the boot, and may be 512 to 16384, rounded up to whole blocks of the file's volume; a larger one is faster for long output. `BUFFER 0` is none: everything is written as it is printed, which is slow. The size lasts until the machine restarts: to keep it, put the line in [Startup](02-volumes-and-programs.md#startup).
+With no size, the size now (`Output sent to a file: no buffer` after `BUFFER 0`). With one, nothing: output sent to a file (`>`, `>>`, `2>`) from then on gathers in a buffer of that many bytes before it is written ([chapter 2](02-volumes-and-programs.md#redirection)). It is 4096 at the boot, and may be 512 to 16384, rounded up to whole blocks of the file's volume; a larger one is faster for long output. `BUFFER 0` is none: everything is written as it is printed, which is slow. The size lasts until the machine restarts: to keep it, put the line in [Startup](02-volumes-and-programs.md#startup).
 
 #### Errors
 
@@ -567,7 +567,7 @@ A file or an empty folder: nothing; it goes. A folder with anything in it, or a 
 
 #### Errors
 
-`DELETE: path: not found`, `DELETE: path: write-protected or read-only` (a read-only volume, or a locked file), `DELETE: path: the folder isn't empty: -Y deletes it and everything in it` (input from a file, no `-Y`), `DELETE: path: matches more than one entry: -Y deletes them without asking` (likewise), `DELETE: -X? (-Y)` (a switch it hasn't), `DELETE: what? (HELP says how)`.
+`DELETE: path: not found`, `DELETE: path: write-protected or read-only` (a read-only volume, or a locked file), `DELETE: path: the folder isn't empty: -Y deletes it and everything in it` (input from a file, no `-Y`), `DELETE: path: matches more than one entry: -Y deletes them without asking` (likewise), `DELETE: -X? (-Y)` (a switch it hasn't), `DELETE: what? (HELP says how)`, (OODOS 2.16) `DELETE: name: its path would be longer than 511 characters: what is in it isn't counted` (a folder inside the one being counted for the question).
 
 #### Since
 
@@ -749,17 +749,17 @@ there, and each of its fonts a file named for its cell, `<W>x<H>.PSF` (8x16.PSF:
 Screen Font (PSF2) of code page 437's 256 characters, its size read from the file itself. The console's font is marked
 `(console)`, and a `*` follows each size the video card holds now. The licence is the one the family's `ABOUT.TXT`
 names, on its line that starts `Licence:`; the licence's own text is beside the fonts, in `LICENSE.TXT` (or
-`OFL.TXT`), and `ABOUT.TXT` says where the font came from and what was done to it. A family with no `ABOUT.TXT`, as
+`OFL.TXT`; the list shows the first 39 characters of the licence's words), and `ABOUT.TXT` says where the font came from and what was done to it. A family with no `ABOUT.TXT`, as
 one installed by `FONT -I` with its licence's file, shows `see` and that file's name (`see LICENSE.TXT`), and one with
 no licence beside it at all, `none given`. Fonts are made on another computer
 by OODOS's font tool, `tools/oo2font.py`, from BDF, PCF, OTB or PSF fonts
 ([chapter 4](04-making-a-card.md#adding-commands-and-volumes)). A family with more sizes than its line holds goes
-on over the next, its sizes under its first. The card carries OO Term (6x12, 8x14 and 8x16, the console's font, from
+on over the next, its sizes under its first. The list holds 64 families and 16 sizes a family: one past that is said and left out. The card carries OO Term (6x12, 8x14 and 8x16, the console's font, from
 Terminus), VGA (8x16, the IBM PC's, the console's to OODOS 2.7), Spleen (8x16), Unifont (8x16), Gohufont (6x11 and
 8x14), Cozette (8x13) and Fixed (ten sizes from 4x6 to 8x13).
 
 `FONT family [WxH]` makes that font the **console's**: the screen changes at once, every character in it. A family's
-name is 1-31 characters and may hold spaces (`FONT OO Term`); the last word, if it is a size, is the size. A folder in
+name is 1-31 characters and may hold spaces (`FONT OO Term`); the last word, if it is a size (each number 1 to 99), is the size. A folder in
 `SYSTEM:/System/Fonts` named longer is said, and left out of the list. With no size, the family's 8x16,
 or if it hasn't one its tallest 8 wide (`FONT Gohufont` is Gohufont 8x14). From OODOS 2.12 the font may be any size
 on the card, and the **screen's size follows it**: a smaller font gives more columns and rows. Gohufont 6x11 gives 106
@@ -772,9 +772,9 @@ font.
 The video card keeps each font it has been given, so a font used once is quick to use again (some 40 ms the first
 time). `FONT -L` lists the fonts on the card: the number, family, size and how many programs have each open, and
 which is the console's and the built-in one; then the card memory they hold and the **cache**, what the fonts no
-program is using may hold of it. `FONT -P family [WxH]` puts a font on the card now, unused, for a program to find
+program is using may hold of it; with no video card it says `No fonts: no video card`. `FONT -P family [WxH]` puts a font on the card now, unused, for a program to find
 there (a line for `/System/Startup`). `FONT -C` says the cache's size and `FONT -C kilobytes` sets it, 0 to 2,048 (512
-at each start): past it, the fonts used longest ago are let go, and a program that needs the card's memory always
+at each start), each saying the size as `Font cache: 512 KB`: past it, the fonts used longest ago are let go, and a program that needs the card's memory always
 comes first.
 
 `FONT -I file family` **installs** a font: the file, a PSF2 font (one made on another computer by the font tool,
@@ -799,7 +799,7 @@ licence-file)`; `FONT: name: not a family's name`, with `(a family's name is 1-3
 the line under it (a longer name, or one with a `/` or `:` given to `-I`; a name past 31 characters is said to its
 31st and `...`); `FONT: name...: not listed` and the same line under it (a family's folder named longer); `FONT: family WxH: in use`, with `(the console's, a program's or the built-in); not removed` (or
 `not replaced`) on the line under it; `FONT: COM1's terminal has no screen fonts` (`FONT family` typed on COM1, from
-OODOS 2.14: the console's font is the main screen's); `FONT: word? (-L, -P, -C, -I or -R)`.
+OODOS 2.14: the console's font is the main screen's); `FONT: word? (-L, -P, -C, -I or -R)`; `FONT: word? (the size comes last)` (a word after the size); `FONT: a family? (FONT alone lists them)` (no family given); `FONT: -I takes a font's file and a family (FONT -I file family [licence])`; `FONT: -I takes its size from the file: FONT -I file family [licence]` (a size given to `-I`); `FONT: -L takes nothing more`; `FONT: path: more sizes than are listed` and `FONT: name: more families than are listed` (past the list's 16 sizes a family and 64 families).
 
 #### Since
 
@@ -855,7 +855,7 @@ bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in
 names, in its order, where the shell finds programs (from OODOS 2.16; on the card, the current folder,
 `SYSTEM:/System/Commands` and, from 2.18, `SYSTEM:/Applications`, where `EDIT.APP` and `BASIC.APP` are: [chapter 2](02-volumes-and-programs.md#path)). An entry written twice is read once, and so is
 `.` when `PATH` also writes the current folder in full; one folder written two ways (`BIN` and `APPS:/BIN`) is read for
-each. HELP looks for them each time it runs.
+each. HELP looks for them each time it runs, and takes the first 24 books it finds; a word finds 24 pages at most.
 
 `HELP` alone shows the index of every book. `HELP word` shows the page the word finds, in any book, in either case: a
 command's name (`HELP DIR`), a topic's (`HELP PATTERNS`, `HELP REDIRECTION`), a Basic keyword (`HELP PRINT`), or a
@@ -885,7 +885,8 @@ console is both its input and its output it stops after each screenful (the scre
 
 `HELP: word: no help found (HELP alone shows every book)` (no page, by its words or its title);
 `HELP: SYSTEM:/System/Help: no help found (no books there or in the bundles)` (HELP alone, and no book found);
-`HELP: -X? (-T)` (a switch it hasn't).
+`HELP: -X? (-T)` (a switch it hasn't); `HELP: path: not a help file` (a book whose page can't be read as one);
+`HELP: path: not found` (a book that can't be opened again for its page).
 
 #### Since
 
@@ -1106,7 +1107,7 @@ Nothing.
 
 #### Errors
 
-`MKDIR: path: the name is taken`, `MKDIR: path: not found` (the folder above isn't there), `MKDIR: path: write-protected or read-only`, `MKDIR: path: a name the rules refuse`, (OODOS 2.16) `MKDIR: path: the folder's path would be longer than 511 characters`.
+`MKDIR: path: the name is taken`, `MKDIR: path: not found` (the folder above isn't there), `MKDIR: path: write-protected or read-only`, `MKDIR: path: a name the rules refuse`, `MKDIR: what? (HELP says how)`, (OODOS 2.16) `MKDIR: path: the folder's path would be longer than 511 characters`.
 
 #### Since
 
@@ -1236,7 +1237,7 @@ Alone: each volume mounted, a line each: its name, its size and free space, its 
 
 #### Errors
 
-`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS or CP/M volume OODOS reads` (neither, or a CP/M image of no format's size: name it with `-F:`), `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file, or that user area of it, is mounted already), `MOUNT: FILE: an argument is out of range` (a format OODOS doesn't know), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: NAME: not found` (to unmount: no volume of that name), `MOUNT: -U:16? (a user area is 0-15)`, `MOUNT: -X? (-RO, -U:n, -F:format, or -D alone)`.
+`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS or CP/M volume OODOS reads` (neither, or a CP/M image of no format's size: name it with `-F:`), `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file, or that user area of it, is mounted already), `MOUNT: FILE: an argument is out of range` (a format OODOS doesn't know), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: NAME: not found` (to unmount: no volume of that name), `MOUNT: -U:16? (a user area is 0-15)`, `MOUNT: -X? (-RO, -U:n, -F:format, or -D alone)`, `MOUNT: what? (HELP says how)` (a name with no file).
 
 #### Since
 
@@ -1328,7 +1329,7 @@ The time is how much has played, as the card counts it. `PLAY` knows the file's 
 - **A MOD** (an Amiga tracker's four-channel module: `M.K.` and its kin) plays its song once, to its end.
 
 The keys, while `PLAY` runs in the foreground: **Space** pauses and plays on (`paused` takes the time's place), and
-**Esc** stops. Break ends it too, and not the shell. At the end the line stays, with `ended` (the file played out) or
+**Esc** (or `^C`) stops. Break ends it too, and not the shell. At the end the line stays, with `ended` (the file played out) or
 `stopped` (Esc) in place of the keys. However `PLAY` ends, the sound card is free again for any program.
 
 `PLAY path &` plays in the background ([chapter 2](02-volumes-and-programs.md#jobs)), with no keys, and leaves the
@@ -1348,9 +1349,9 @@ A title too long for the line is cut short, marked `...`. A control character in
 damaged SID tune (the sound card can't read it)`, and the same for `a damaged MOD`; `PLAY: path: no song n (it has 1 to
 n)`;
 `PLAY: path: -s is a SID tune's song` (with a file that isn't one); `PLAY: path: the tune stopped (its 6510 met a JAM)`;
-`PLAY: path: the sound card can't decode it (no MP3 frames it plays)`; `PLAY: the sound card: in use` (another program
+`PLAY: path: the sound card can't decode it (no MP3 frames it plays)`; `PLAY: path: the sound card can't play it` (a WAV the card refuses); `PLAY: the sound card: in use` (another program
 holds it); `PLAY: path: not found` and the rest of the file errors; `PLAY: what? (HELP says how)`; `PLAY: word? (PLAY
-[-s song] path)`. After any of them the shell says `PLAY: exit code n`: 23 for a file `PLAY` doesn't play, else the
+[-s song] path)`; `PLAY: -s word? (a song's number, from 1)` (`-s` with no number after it, or 0). After any of them the shell says `PLAY: exit code n`: 23 for a file `PLAY` doesn't play, else the
 error's own code.
 
 #### Since
@@ -1508,7 +1509,7 @@ Nothing. The type, and the creator if given, each 1 to 4 characters, padded with
 
 #### Errors
 
-`SETTYPE: a type or creator is 1 to 4 characters`, `SETTYPE: path: not found`.
+`SETTYPE: a type or creator is 1 to 4 characters`, `SETTYPE: path: not found`, `SETTYPE: what? (HELP says how)`.
 
 #### Since
 
