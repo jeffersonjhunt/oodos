@@ -20,8 +20,8 @@ may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md); from O
 another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells (from OODOS 2.12 as many as its font gives: [`CON_SIZE`](03-function-reference.md#os-0109)), on layer 0. The screen
 is the main screen's terminal (from OODOS 2.13 there are four, each with its own cells); COM1 is a terminal of its
 own, and the kernel's own messages go to both. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
-console is COM1's alone; the video group's version stays as it is (5) (a device group's is there whether or not its card is),
-`VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
+console is COM1's alone; the video group's version stays as it is (6) (a device group's is there whether or not its card is),
+`VID_OPEN` and (from OODOS 2.12) `VID_MODE` return `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
 [`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,
 the card's firmware, its memory, its feature bytes, the aperture's place and size, and the card memory free.
@@ -30,7 +30,7 @@ the card's firmware, its memory, its feature bytes, the aperture's place and siz
 
 [`VID_OPEN`](03-function-reference.md#os-1001) takes the display. It is **exclusive**: while one program holds it,
 any other's `VID_OPEN` (and the holder's own second one) is `E_BUSY`; a program run by the holder (`PROC_RUN`)
-can't take it either. Every call but `VID_INFO` and `VID_OPEN` needs the caller to hold the display, and is
+can't take it either. Every call but `VID_INFO`, `VID_OPEN` and (from OODOS 2.12) `VID_MODE` needs the caller to hold the display, and is
 `E_NOTFOUND` if no one holds it, `E_BUSY` if another program does.
 
 At the open the screen goes to the program blank: both layers off and naming nothing, the sprites off, the border

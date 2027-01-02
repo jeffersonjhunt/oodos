@@ -27,7 +27,8 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned con_clear(void)` | [`$0106 CON_CLEAR`](03-function-reference.md#os-0106) | 0 (OODOS 2.8) |
 | `unsigned con_mode(unsigned mode, unsigned *was)` | [`$0107 CON_MODE`](03-function-reference.md#os-0107) | 0, and the mode as it was in `*was`; `mode` `0xFFFF` only asks (OODOS 2.8) |
 | `unsigned con_forget(void)` | [`$0108 CON_FORGET`](03-function-reference.md#os-0108) | 0 (OODOS 2.10) |
-| `unsigned con_size(struct con_size *b)` | [`$0109 CON_SIZE`](03-function-reference.md#os-0109) | 0, or the error; `b->len` set for you (OODOS 2.12) |
+| `unsigned con_size(struct con_size *b)` | [`$0109 CON_SIZE`](03-function-reference.md#os-0109) | 0, or the error; `b->len` set for you (OODOS 2.12), and (OODOS 2.14) `b->flags` 0 |
+| `unsigned con_ask(struct con_size *b)` | [`$0109 CON_SIZE`](03-function-reference.md#os-0109) | 0, or the error; `con_size` with `CSF_ASK`: `b->len` and `b->flags` set for you (OODOS 2.14) |
 | `unsigned con_font(unsigned font, unsigned *was)` | [`$010A CON_FONT`](03-function-reference.md#os-010a) | 0, and the font before in `*was`; `font` `0xFFFF` only asks (OODOS 2.12) |
 | `unsigned con_cells(const struct con_cells *b)` | [`$010B CON_CELLS`](03-function-reference.md#os-010b) | 0, or the error (OODOS 2.12) |
 | `unsigned con_screen(unsigned mode, unsigned *was)` | [`$010C CON_SCREEN`](03-function-reference.md#os-010c) | 0 and the mode before (`was` may be 0), or the error (OODOS 2.12) |
@@ -91,6 +92,14 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `void th_unlock(struct th_lock *l)` | no call unless a thread may wait ([`TH_WAKE`](03-function-reference.md#os-0418)) | (OODOS 2.17) |
 | `unsigned th_claim(volatile unsigned char *flag)` | no call | 1 for the one caller that set the flag (OODOS 2.17) |
 | `unsigned th_count_down(volatile unsigned char *n)` | no call | 1 for the one caller that brought the count to 0 (OODOS 2.17) |
+| `unsigned fnt_info(struct fnt_info *b)` | [`$0500 FNT_INFO`](03-function-reference.md#os-0500) | 0, or the error; `b->len` set first (OODOS 2.9) |
+| `unsigned fnt_open(const char *name, unsigned w, unsigned h, unsigned *font)` | [`$0501 FNT_OPEN`](03-function-reference.md#os-0501) | 0, and the font in `*font` (if `font` isn't 0), or the error; `w` and `h` 0: 8 and 16 (a path: its own) (OODOS 2.9) |
+| `unsigned fnt_openb(struct fnt_open *b)` | [`$0501 FNT_OPEN`](03-function-reference.md#os-0501) | the same by its block: 0, or the error; `b->name`, `b->width` and `b->height` set first, `b->len` set for you (OODOS 2.9) |
+| `unsigned fnt_close(unsigned font)` | [`$0502 FNT_CLOSE`](03-function-reference.md#os-0502) | 0, or the error (OODOS 2.9) |
+| `unsigned fnt_held(struct fnt_held *b)` | [`$0503 FNT_HELD`](03-function-reference.md#os-0503) | 0, or the error; `b->len` and `b->index` set first (OODOS 2.9) |
+| `unsigned fnt_console(unsigned font, unsigned *was)` | [`$0504 FNT_CONSOLE`](03-function-reference.md#os-0504) | 0 and the font before (`was` may be 0), or the error; `font` `0xFFFF` only asks (OODOS 2.9) |
+| `unsigned fnt_forget(const char *name)` | [`$0505 FNT_FORGET`](03-function-reference.md#os-0505) | 0, or the error (OODOS 2.9) |
+| `unsigned fnt_cache(unsigned kb, unsigned *was)` | [`$0506 FNT_CACHE`](03-function-reference.md#os-0506) | 0 and the size before (`was` may be 0), or the error; `kb` `0xFFFF` only asks (OODOS 2.9) |
 | `unsigned dbg_write(unsigned level, const char *s)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | `DBG_SENT`, `DBG_FILTERED` or `DBG_DROPPED`; `DBG_FILTERED` for an error too (OODOS 2.14) |
 | `unsigned dbg_level(void)` | [`$0601 DBG_LEVEL`](03-function-reference.md#os-0601) | the highest level sent, or 0: the channel off (or the call refused) (OODOS 2.14) |
 | `void dbg_printf(unsigned level, const char *fmt, ...)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | nothing; formats into a static buffer of `DBG_LINE` + 2 bytes, as `vsnprintf` does, only if `level` passes `dbg_level()` (OODOS 2.14); one thread at a time, under a lock of its own (OODOS 2.17) |
@@ -114,6 +123,8 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned long length, unsigned long *loaded)` | [`$100D VID_FLOAD`](03-function-reference.md#os-100d) | 0, and the bytes loaded (if `loaded` isn't 0), or the error |
 | `unsigned vid_mode(unsigned index, struct vid_mode *b)` | [`$100E VID_MODE`](03-function-reference.md#os-100e) | 0, or the error; `b->len` and `b->index` set for you (OODOS 2.12) |
 | `unsigned vid_screen(unsigned mode, unsigned *was)` | [`$100F VID_SCREEN`](03-function-reference.md#os-100f) | 0, and the mode before in `*was`; `mode` `VSM_CURRENT` only asks (OODOS 2.12) |
+| `unsigned vid_write(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, const void *buf)` | [`$1010 VID_WRITE`](03-function-reference.md#os-1010) | 0, or the error; the rectangle from `buf`, its rows one after another (OODOS 2.14) |
+| `unsigned vid_read(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, void *buf)` | [`$1011 VID_READ`](03-function-reference.md#os-1011) | 0, or the error; the rectangle into `buf`, the same (OODOS 2.14) |
 | `unsigned snd_info(struct snd_info *b)` | [`$1100 SND_INFO`](03-function-reference.md#os-1100) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned snd_open(void)` | [`$1101 SND_OPEN`](03-function-reference.md#os-1101) | 0, or the error |
 | `unsigned snd_close(void)` | [`$1102 SND_CLOSE`](03-function-reference.md#os-1102) | 0, or the error |
@@ -246,8 +257,9 @@ oocc's `oodos.cfg`; ld65 writes the `.816` itself. What is linked:
 - **oocc's start** (`crt0`), which keeps the process ID and the command line, calls `main` (with `argc` and `argv`
   split from the command line, if `main` takes them; the command line stays as it was for `proc_args()`), and gives
   its result to `exit()`;
-- **`os.lib`**: [`oscall.s`](../../oodos2/lib/oscall.s), `os_call`, the one wrapper in assembly, and
-  [`os.c`](../../oodos2/lib/os.c), the other wrappers, in C over `os_call`;
+- **`os.lib`**: [`oscall.s`](../../oodos2/lib/oscall.s), `os_call`, in assembly, (from OODOS 2.17)
+  [`thlock.s`](../../oodos2/lib/thlock.s), `th_trylock`, `th_claim`, `th_lock`, `th_unlock` and `th_count_down`, in
+  assembly too, and [`os.c`](../../oodos2/lib/os.c), the other wrappers, in C over `os_call`;
 - the program's own files, and oocc's library for what they call: its runtime helpers (the multiplies, divides and
   calls through a pointer), `string.h` and the rest of C's library.
 
@@ -274,4 +286,4 @@ The same as OODOS's own C ([D2](https://github.com/jeffersonjhunt/oodos/blob/4ac
 [chapter 8](08-video.md#the-aperture) shows). A data pointer and a function pointer don't convert to each other: to
 run code in data, go through an integer, `(void (*)(void))(unsigned long)p`. `main`'s address can't be taken. C's
 library is there, and a program carries only what it uses: `stdio.h`'s streams, and with them the heap, add about
-11 KB, `printf` about 23 KB. OODOS's own programs call `os.h` and `string.h` only.
+11 KB, `printf` about 23 KB. Most of OODOS's own programs call `os.h` and `string.h` only (VIEW, for one, uses `stdio.h` and `stdlib.h`).
