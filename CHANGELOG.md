@@ -10,6 +10,10 @@ release in Gitea; the cards are on the assets site.
   sound cards' 32 MB, the sound card's firmware 1.1), and the tests boot oo2/0.18 by default (`OO2_KIT` in
   test/oo2/CMakeLists.txt). The cases that need oo2/0.14's machine (a video card of firmware 1.0, without
   `VSF_BANK`; a north bridge line with no `rev=`) boot it by `OO2_KIT_14`, as others boot 0.15, 0.16 and 0.17.
+- **The boot knows the kit oo2/0.18 cards' new feature bits** (oodos#314): `cn_feat` names the video card's DP_FEATURES
+  byte 3 `VIDEO_F3_SCOLS` (firmware 1.2) and the sound card's byte 3 `SOUND_FT2_LONG` (firmware 1.1), so the boot
+  no longer says "features byte 3 ... need a later OODOS" for either card. Neither is driven yet; `oo2/` is refreshed
+  from oo-2 c734174f for their names (and the north bridge's revision 7, BIOS 0.18's header; nothing deleted).
 
 ## 2.18 (2026-12-31, tag `oodos-2.18`, build 119)
 

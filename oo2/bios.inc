@@ -45,10 +45,13 @@
 ; 2026-12-20, oo-2 issue 34), is oo2/0.14; BIOS 0.15's, the same code with the video card's firmware 1.1 in the
 ; machine file (bitmap 256's WIDE and BANK surfaces; the owner, 2026-12-20 and 21, oo-2 issue 36), is oo2/0.15;
 ; BIOS 0.16's, for the dual-816 CPU card (north bridge revision 6, DMA revision 5, CPU 1 optional: the diagnostics'
-; NB9, CPU 1 stopped on the way to the monitor and at a cold start; oo-2 issue 56, R1), is oo2/0.16.
+; NB9, CPU 1 stopped on the way to the monitor and at a cold start; oo-2 issue 56, R1), is oo2/0.16; BIOS 0.17's,
+; for north bridge revision 7 (the multiplier and divider: NB1 taking $D7, the diagnostics' NB10; oo-2 issue 74), is
+; oo2/0.17; BIOS 0.18's, for the video card's firmware 1.2 and the sound card's 1.1 with both cards' 32 MB in the
+; machine file (the sound card's self-test naming its store without a size; ooe-6502 issue 185), is oo2/0.18.
 BIOS_MAJOR      = 0
-BIOS_MINOR      = 16
-.define BIOS_TITLE "OO-2 BIOS 0.16"
+BIOS_MINOR      = 18
+.define BIOS_TITLE "OO-2 BIOS 0.18"
 
 ; --- bank 0's system area, as the BIOS uses it (hw/design.md, "Bank 0"; BANK0_SYS) --------------------------------
 ; The ROM's page 0 holds the whole 2 KB image at $FFF800-$FFFFFF, at the same offsets (bios.cfg), and the boot copies

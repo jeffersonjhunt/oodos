@@ -30,6 +30,13 @@
 ;     registers at NB + $40-$4F and their values) and the DMA controller's revision 5 (DMA_ID_V5), in the same part,
 ;     beside revision 5's and 4's, which the frozen kits oo2/0.1 to 0.15 keep. Every name in it is in hw/design.md's
 ;     text. Nothing is deleted.
+;   - OO-2 (the multiplier and divider, 2026-12-31, oo-2 issue 74): the north bridge's revision 7 (NB_ID_V7, the
+;     unit's block at NB + $100-$131 and its values), in the same part, after revision 6's, which kit oo2/0.16 keeps.
+;     Every name in it is in hw/design.md's text. Nothing is deleted.
+;   - OO-2 (the cards' 32 MB and the video firmware 1.2, 2027-01-01, oo-2 issues 39, 40, 42, 51 and 67): the video
+;     card's SCOLS and its entry's fields (VIDEO_SCOLS, VIDEO_SC_*), DP_FEATURES byte 3's VIDEO_F3_SCOLS, and the
+;     sound card's SOUND_FT2_LONG, in their cards' parts. No registers are added. Every name in it is in
+;     hw/design.md's text. Nothing is deleted.
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; OO-2 (batch 1): the memory map (hw/design.md, "Memory"). One flat 24-bit map: the CPU's address is the physical
@@ -173,6 +180,28 @@ NB_MONSEL_CPU0  = $01                  ; MONSEL: exact copies of CPU 0's RAM and
 NB_MONSEL_CPU1  = $02                  ; MONSEL: the same, of CPU 1's
 NB_PRIVPG_ON    = $01                  ; PRIVPGL: the private page is on
 
+; OO-2 (the multiplier and divider, 2026-12-31): the north bridge's revision 7 (hw/design.md, "Revision 7: the
+; multiplier and divider"). Revisions 5 and 6 read $FF at $100 up; find it by NB_ID >= NB_ID_V7. Unsigned, at a width
+; N of 16, 32 or 64 bits, little-endian. No side effects on read: 16-bit loads and stores work. Writing B's high byte
+; at the width (NB_MDB + N/8 - 1) starts the operation; a cycle to the block while one runs waits by RDY. One copy for
+; each CPU at the same address: use it with interrupts off, from the first operand's write to the last result's read.
+NB_MDA          = NB + $100            ; operand A, 16 bytes: the multiplicand (its low N bits), the dividend (low 2N)
+NB_MDB          = NB + $110            ; operand B, 8 bytes: the multiplier or the divisor (low N bits); see the start
+NB_MDP          = NB + $120            ; read: the product, 2N bits; bytes past it read 0
+NB_MDQ          = NB + $120            ; read: the quotient, N bits; all ones after DZ or OVF
+NB_MDREM        = NB + $128            ; read: the remainder, N bits; A's low N bits after DZ, 0 after OVF
+NB_MDCTL        = NB + $130            ; DIV . . . . . WIDTH(2); read at the start; reset $00
+NB_MDST         = NB + $131            ; read: . . . . . . OVF DZ, of the last operation; each start clears them
+NB_ID_V7        = $D7                  ; module D, revision 7: revision 6 with the multiplier and divider
+NB_MD_WIDTH     = $03                  ; MDCTL: the width's bits
+NB_MD_W16       = $00                  ; MDCTL: 16 bits
+NB_MD_W32       = $01                  ; MDCTL: 32 bits
+NB_MD_W64       = $02                  ; MDCTL: 64 bits
+NB_MD_MUL       = $00                  ; MDCTL: multiply
+NB_MD_DIV       = $80                  ; MDCTL: divide
+NB_MD_DZ        = $01                  ; MDST: the last operation divided by 0
+NB_MD_OVF       = $02                  ; MDST: the last divide's quotient didn't fit in N bits
+
 ; OO-2 (batch 2, decided 2026-12-02): the interrupt poll's bits (hw/design.md, "Interrupts"). Each card answers on D(ID):
 ; IRQL bit n is ID n, IRQH bit n ID 8 + n; 0 = interrupting. The same bits as the OO-1's.
 NB_IRQ_VIA      = $40                  ; IRQL bit 6, ID 6: the serial card (its UARTs, LPT or VIA)
@@ -266,7 +295,7 @@ DP_QUEUES       = $089                 ; the queue pairs, a bit each: $01 in ver
 DP_FWVER        = $08A                 ; 2 bytes: the running firmware's version, major then minor
 DP_FWBUILD      = $08C                 ; 2 bytes: its build
 DP_FWSLOT       = $08E                 ; DP_FW_*: which image runs, one pending, a fallback
-DP_MEMSIZE      = $090                 ; 2 bytes: card memory in 64 KB units (128: 8 MB)
+DP_MEMSIZE      = $090                 ; 2 bytes: card memory in 64 KB units (512: 32 MB; 128, 8 MB, to kit 0.17)
 DP_TIME         = $094                 ; 4 bytes: the card's ms count; reading +0 latches +1-3
 DP_FEATURES     = $098                 ; 8 bytes: bytes 0-1 the protocol's (DP_F_*), 2-7 the class's
 DP_CTRL         = $0A0                 ; DP_CTRL_*
@@ -653,6 +682,7 @@ VIDEO_COPY      = $41
 VIDEO_BLIT      = $42
 VIDEO_DRAWLINE  = $43
 VIDEO_DRAWTEXT  = $44
+VIDEO_SCOLS     = $45                  ; a list of scaled columns from card memory (VIDEO_F3_SCOLS); issue 42
 VIDEO_VSYNC     = $50                  ; the reply at the next vertical blank
 VIDEO_APPLE_CHARS = $70                ; the IIe's character set, a transfer (VIDEO_F_APPLE)
 VIDEO_BL_AND    = $01                  ; BLIT's flags: OP (bits 1-0; 0 copy), KEY, EXPAND
@@ -662,6 +692,16 @@ VIDEO_BL_KEY    = $04
 VIDEO_BL_EXPAND = $08
 VIDEO_TX_TRANSP = $01                  ; DRAWTEXT's flags: no background
 VIDEO_TX_WIDTH  = $F8                  ;   bits 7-3: the glyphs' width, 1-16 (0: 8); oo-2 issue 16
+VIDEO_SC_KEY    = $01                  ; SCOLS's flags: a texel equal to the key not drawn
+VIDEO_SC_CMAP   = $02                  ;   each texel looked up in the colormap
+VIDEO_SC_X      = 0                    ; a SCOLS entry: 2 bytes, its first column in the view, signed
+VIDEO_SC_W      = 2                    ;   2 bytes: the columns side by side
+VIDEO_SC_H      = 4                    ;   2 bytes: the post's height in rows
+VIDEO_SC_Y      = 6                    ;   2 bytes: its top row in the view, signed
+VIDEO_SC_TEX    = 8                    ;   4 bytes: the texture column's offset in the texture's handle
+VIDEO_SC_T0     = 12                   ;   2 bytes: the first texel drawn
+VIDEO_SC_T1     = 14                   ;   2 bytes: one past the last
+VIDEO_SC_SIZE   = 16                   ; an entry's bytes
 VIDEO_T_MEMORY  = $01                  ; SELFTEST's bits: card memory, the line buffers and palette, the draw engine
 VIDEO_T_LINES   = $02
 VIDEO_T_DRAW    = $04
@@ -674,6 +714,7 @@ VIDEO_F_CURSOR  = $10                  ;   the text cursor, VIDEO_CURCTL-VIDEO_C
 VIDEO_F_POINTER = $20                  ;   the mouse pointer, VIDEO_PTRCTL-VIDEO_PTRIMG; oo-2 issue 29
 VIDEO_F_WIDE256 = $40                  ;   bitmap 256's WIDE, CONFIG's VIDEO_WIDE (firmware 1.1); oo-2 issue 36
 VIDEO_F_BANK    = $80                  ;   BANK surfaces, DP_MA_BANK (firmware 1.1); oo-2 issue 36
+VIDEO_F3_SCOLS  = $01                  ; DP_FEATURES byte 3: SCOLS, the scaled-column list (firmware 1.2); issue 42
 
 ; Bank 0's low RAM and system area, and who has them: the OO-2 BIOS keeps all of its RAM in the system area
 ; ($00F800-$00FFFF, BANK0_SYS): its direct page at $00F800, its code, buffers and stack, the IRQ table at IVBASE
@@ -811,6 +852,7 @@ SOUND_FT2_SIDMODEL = $02               ;   the SIDs' model per tune, the update,
 SOUND_FT2_FWUPDATE = $04
 SOUND_FT2_MOD   = $08                  ;   MOD playback (the $8x commands)
 SOUND_FT2_SNES  = $10                  ;   an SNES sound core: reserved, 0
+SOUND_FT2_LONG  = $20                  ;   a sample of any length played whole (firmware 1.1); oo-2 issue 67
 SOUND_TUNE_LOAD = $20                  ; the class's commands: tunes
 SOUND_TUNE_PLAY = $21
 SOUND_TUNE_STOP = $22
