@@ -23,7 +23,7 @@ of `SYSTEM:/System/Startup` as its command line. From OODOS 2.13 there is a shel
 screen's first terminal, one on each of its other terminals when it is first shown, and COM1's, whose process ID is the last (from OODOS 2.14, COM1's shell the first time with `-BOOT`, so that
 it draws the boot's plates there: the User's Guide's [`LOGO`](../oodos2-users-guide/03-commands.md#sh-logo)); whenever
 the shell ends (`EXIT`, Break at its prompt), the kernel runs it again, with none, in the folder it was in. Every program typed at the prompt is the child of its terminal's shell, through
-`PROC_RUN`, and the shell says how it ended; to OODOS 2.12 there was one shell, so no program takes its parent, or the shell, to be process 2. With no `SYSTEM.OOF` or no
+`PROC_RUN`, and the shell says how it ended. A program doesn't take its parent, or the shell, to be process 2: with a shell on each terminal it may be another. With no `SYSTEM.OOF` or no
 shell the kernel says why and waits at its **console**: Return tries again, ^T gives the status, Break twice leaves
 for the ROM's monitor ([the User's Guide](../oodos2-users-guide/01-starting.md#when-there-is-no-shell)).
 
