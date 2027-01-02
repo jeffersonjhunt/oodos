@@ -474,7 +474,7 @@ a block may not cross a bank. 34 blocks, their offsets os.inc's (and os.h's stru
 | `RWB_` | `FS_READ`, `FS_WRITE` | 12 |
 | `SKB_` | `FS_SEEK` | 10 |
 | `TRB_` | `FS_TRUNCATE` | 8 |
-| `FIB_` | `FS_INFO`, `FS_SETINFO`, `FS_READDIR` | 350 (16 at least) |
+| `FIB_` | `FS_INFO`, `FS_SETINFO`, `FS_READDIR` | 350 (12 at least) |
 | `RNB_` | `FS_RENAME` | 12 |
 | `ATB_` | `FS_AGET`, `FS_ASET`, `FS_ADEL`, `FS_ANEXT` | 24 |
 | `PRB_` | `PROC_RUN` | 12 |
@@ -773,7 +773,7 @@ and later releases froze, the console's and the devices' rules, chosen as except
   queue: each terminal has its own, and its own shell, which OODOS starts for it and starts again when it ends.
   `CON_OUT` and `CON_WRITE` (and `CON_EWRITE`, `CON_CLEAR`) go to the program's own terminal, the screen or COM1,
   not to both; a program's `ESC _` strings, which the screen never shows, still reach COM1 from the screen (D-Flat's
-  `dfp_say`). The kernel's own messages go to both, as before.
+  `dfp_say`, in 2.13; from 2.14 it writes to the debug channel, as the function reference's group `$01` has it). The kernel's own messages go to both, as before.
 - **`VID_OPEN` and `IN_OPEN` work only from the main screen's terminals:** from COM1's they are refused with
   `E_UNSUPP`, `IN_OPEN`'s sound events too. A program that takes the display has it and the keys until it gives it
   back or ends: if it was in the background it becomes terminal 0's foreground meanwhile, and the foreground before
