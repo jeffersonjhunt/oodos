@@ -683,6 +683,9 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
   old program gets none of a new kind.
 - **New numbers:** a new function takes the next operation in its group; a new group a number 2.0 leaves reserved
   (`$05`-`$0F`; a device group `$15` on); a new error code the next after 25, only when none fits.
+  Since 2.0, groups `$05` (2.9), `$06` and `$15` (2.14) are taken, and errors 26 (`E_BADFONT`, 2.9) and 27
+  (`E_NOJOB`, 2.18) used: the reserved groups are now `$07`-`$0F` and `$16` on, and a new error code is the next
+  after 27.
   A number with no function returns carry set and `E_NOFUNC`.
 - **Detection:** OODOS never refuses a caller for its version. A program detects an addition by the version that
   brought it, `>=`, never `=` (`OS_VERSION`'s group table, or OODOS's version for what isn't a group's), or by the
@@ -775,7 +778,8 @@ and later releases froze, the console's and the devices' rules, chosen as except
   `E_UNSUPP`, `IN_OPEN`'s sound events too. A program that takes the display has it and the keys until it gives it
   back or ends: if it was in the background it becomes terminal 0's foreground meanwhile, and the foreground before
   it has the keys back then. EDIT, Basic's editor and HELP's full screen, which need the cells (`CON_CELLS`), say why
-  and don't start on COM1.
+  and don't start on COM1 in 2.13; from 2.14 a full-screen program runs there (the console group's interface 10,
+  above).
 - **Text printed while a program has exclusive access is kept in the terminal's cells,** and shows when the display
   is given back. To 2.12 it went to COM1 alone and the screen never showed it.
 
@@ -1290,6 +1294,14 @@ is in AGENTS.md as it stands here, the date the owner's word.
 > detects an addition by the version that brought it (`>=`, never `=`), in `OS_VERSION`'s table of group versions,
 > or by the call's `E_NOFUNC`.
 >
+> **Deprecations:** a switch starts with `-` and `/` is always a path (the owner, 2026-12-10); the `/` switches are
+> deprecated in 2.5, got their `-` forms in 2.6 and are removed in 2.7 (done: a word starting with `/` is never a
+> switch), and new ones use `-` only. From 2.10 the console keeps Shift alone with Page Up, Page Down, Up and Down for
+> looking back, so a console program with `CNM_KEYS` no longer gets them (the owner, 2026-12-15). From 2.11 the
+> screen acts on what a program writes as a terminal does (the owner, 2026-12-16): a printed tab moves the cursor,
+> escape codes act on the screen, and a character in the last column leaves the cursor there
+> ([docs/oodos2-freeze.md, Deprecations](#deprecations)).
+>
 > **It covers:**
 > - `OS_CALL` (`$00F800`, `JSL`, native, A, X and Y 16 bits) and its convention: the function in X, its group high
 >   and its operation low; A, and Y's low byte for a pointer's bank; carry and A (and X) back; what is kept;
@@ -1319,3 +1331,7 @@ is in AGENTS.md as it stands here, the date the owner's word.
 > imports, kernel.inc, the system area and bank 0 but `OS_CALL`), the wording of messages, cycle timing, the
 > emulator, the ROM's entries and the boot record (oo-2's own freeze), or the cards' protocol and firmware
 > (oo-2's).
+>
+> The lists above are 2.0's, as frozen. What later releases added grows them: from 2.9 group `$05` (fonts) is taken
+> and error 26 (`E_BADFONT`) is used, and from 2.18 error 27 (`E_NOJOB`), so a new error code is now the next after 27; os.inc and the Programmer's
+> Guide's [chapter 1](oodos2-programmers-guide/01-the-system-call.md) have the groups and codes as they are.
